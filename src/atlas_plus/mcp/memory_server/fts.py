@@ -526,7 +526,7 @@ def _fm_values(obj) -> list[str]:
 # the fields stay in the file (curation, prime, versions read them); only the text handed to the index drops them.
 _PROV_COMMENT_RE = re.compile(r"[ \t]*<!--[ \t]*(?:end[ \t]+)?(?:source|session|task):[^\n]*?-->")
 _PROV_KEYS = frozenset({"source_session", "source_task", "confidence", "first_observed", "updated", "last_confirmed",
-                        "imported_from", "imported_at", "imported_utc", "original_path", "import_vault", "imported_hash"})
+                        "confirmed_by", "imported_from", "imported_at", "imported_utc", "original_path", "import_vault", "imported_hash"})
 _PROV_SOURCE_RE = re.compile(r"[a-z0-9][a-z0-9._:-]*\Z")   # `source: human-direct` is a stamp; `source: Field notes, p. 4` is the writer's
 
 

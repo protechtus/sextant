@@ -22,12 +22,17 @@ example `SEXTANT_MEMORY_ROOT` or `ATLAS_MEMORY_ROOT`. The rule:
 
 - only one spelling set: that value is used;
 - both set to different values: the `ATLAS_` value is used (it is the
-  spelling `sextant setup` writes into your client settings and hook lines,
-  so an upgrade never re-points an existing registration) and every command
-  prints one warning line on stderr naming both variables;
-- `sextant setup` keeps writing the `ATLAS_` spelling into client settings,
-  so a client configuration made by any version keeps working with every
-  version;
+  spelling every registration made so far carries, so an upgrade never
+  re-points an existing registration) and every command prints one warning
+  line on stderr naming both variables;
+- `sextant setup` writes the spelling your environment uses: with no
+  `SEXTANT_` setting it writes the `ATLAS_` spelling into client settings
+  and hook lines, exactly as before, and a client configuration made that
+  way keeps working with every version. When you set a `SEXTANT_` name,
+  setup writes that name, and its hints, `sextant doctor` and
+  `sextant components` name settings the same way. A registration written
+  with `SEXTANT_` names needs a version that reads them: 0.1.1 and older
+  read only `ATLAS_` names;
 - `SEXTANT_PROOF_*` belongs to the benchmark harness and is not a twin.
 
 The state folder keeps its name (`~/.atlas`), and so does the corpus folder

@@ -25,7 +25,7 @@ results and what was fixed are in [Measured](#measured) below and in the write-u
 [usesextant.com/longmemeval](https://usesextant.com/longmemeval/).
 
 ```text
-py -3.12 -m venv .venv          # macOS/Linux: python3 -m venv .venv
+py -3 -m venv .venv             # needs Python 3.11+; macOS/Linux: python3 -m venv .venv
 .venv\Scripts\Activate.ps1      # macOS/Linux: . .venv/bin/activate
 pip --version                   # STOP unless this names .venv
 pip install sextant-ai          # NOT `pip install sextant` (an unrelated project)
@@ -34,9 +34,10 @@ sextant setup                   # prints the registration line for your client: 
 sextant verify                  # proves the round-trip
 ```
 
-One command per line (no `&&`: PowerShell 5.1 has none), about ten minutes, Python 3.11 or newer. The package on PyPI is
-`sextant-ai` (first release: `0.1.0`; the PyPI badge above shows the latest); the newest build between releases is
-`pip install git+https://github.com/protechtus/sextant`. Have your client installed first (Claude Code:
+Newest build between releases: `pip install git+https://github.com/protechtus/sextant` in place of the install line.
+One command per line (no `&&`: PowerShell 5.1 has none; when a line fails, stop there), about ten minutes, Python 3.11 or
+newer. The package on PyPI is `sextant-ai` (first release: `0.1.0`; the PyPI badge above shows the latest).
+Have your client installed first (Claude Code:
 `claude --version` prints a version); nothing here installs it. When a line fails, or you are on Git Bash or WSL, the
 notes for each line are under [Quickstart](#quickstart) below, with the full walk-through.
 
@@ -64,7 +65,11 @@ machines; if that has never bothered you, the built-in is the right call.
 
 **Quick facts:**
 
-- 35 MCP tools -- memory read/write, hybrid search (keyword full-text search fused with local semantic embeddings), temporal knowledge graph, tickets, project state, a claims board for sessions working side by side
+*This page describes the `main` branch. The 0.1.1 release that `pip install sextant-ai` installs today is a little behind it: the
+claims board and its five tools come with the next release, and so do 20 of the `sextant-*` command names in
+the table further down (0.1.1 has every one of those commands except the claims board under its `atlas-*` name).*
+
+- 35 MCP tools -- memory read/write, hybrid search (keyword full-text search out of the box; fused with local semantic embeddings once a local embedding model is running and the index is built), temporal knowledge graph, tickets, project state, a claims board for sessions working side by side
 - Local Brain -- a background task agent running on Ollama (a free local-model runtime; any OpenAI-compatible server works too) with a durable task queue, worker leases, and retries
 - Telegram bot for full mobile control; scheduled nightly memory-hygiene jobs
 - Session hooks for Claude Code (other clients get the same priming text from `sextant-session-start` to paste into their instructions file, and the MCP server tells every client's agent to search memory first): automatic priming at session start ([`deploy/session_start_hook.json`](https://github.com/protechtus/sextant/blob/main/deploy/session_start_hook.json) in the repository; a pip install gets the same entry from section 3 of `sextant setup` -- your identity notes, house rules, the clock and the current project's note injected before your first message, read-only, safe to enable immediately; facts saved with `sextant remember` come back through search, not through the hook) and summarization at session end ([`deploy/stop_hook.json`](https://github.com/protechtus/sextant/blob/main/deploy/stop_hook.json), likewise -- activates once `ATLAS_AUTONOMOUS=on` (or `ATLAS_SESSION_AUTONOMOUS=on`) reaches the hook process, which does not inherit your shell's variables: put `--env ATLAS_SESSION_AUTONOMOUS=on` on the hook command, as [GETTING-STARTED explains](https://github.com/protechtus/sextant/blob/main/docs/GETTING-STARTED.md#switching-the-stop-hook-on-and-testing-it-by-hand); inert until then, and the summary itself needs a reachable model: Ollama, or a provider key with `ATLAS_LOCAL_ONLY=off`)
@@ -115,8 +120,10 @@ To update later: `pip install -U sextant-ai`.
 
 **What the seven lines at the top do, and what to do when one fails:**
 
-- `py -3.12 -m venv .venv`: on Windows, any 3.11+ that `py --list` shows (`py -3.13`, `py -3.11`); macOS/Linux:
-  `python3 -m venv .venv` (3.11+).
+- `py -3 -m venv .venv`: on Windows `py -3` takes the newest Python 3 installed; it must be 3.11 or newer
+  (`py --list` shows what you have; name one with `py -3.13` or `py -3.11`). macOS/Linux:
+  `python3 -m venv .venv` (3.11+). If this line fails, stop: the lines after it would run against your
+  system Python instead of the new environment.
 - `.venv\Scripts\Activate.ps1` is the PowerShell form; Git Bash: `. .venv/Scripts/activate`; macOS/Linux:
   `. .venv/bin/activate`. Every NEW window needs this line again before `sextant` is found.
 - `pip --version`: STOP unless this names `.venv`: the venv or its activation failed (delete `.venv`, fix the line
@@ -445,8 +452,8 @@ this is for" above -- free, editable markdown, per-project and per-machine.
 Sextant's case is everything cross-: client, machine, repo -- plus search,
 confirmations, staleness re-checks, and importers.
 
-Mem0, Zep, and Letta are excellent hosted/managed memory layers for agents you are
-building. Sextant sits somewhere different: it is the memory and orchestration layer
+Mem0, Zep, and Letta are excellent memory layers for agents you are building (each has an
+open-source core and a hosted service). Sextant sits somewhere different: it is the memory and orchestration layer
 for YOUR OWN daily LLM sessions -- transcript capture, a human-editable markdown
 corpus you fully own, staleness detection with a scheduled re-verification pass
 that flags what needs rechecking (facts that go confidently wrong over time are
@@ -475,7 +482,8 @@ defaults. Same engine throughout. The practical rule: anything that says
 atlas-SOMETHING is this same program wearing its engine name -- never a second
 thing to install or debug.
 
-Every command has a `sextant-*` name. The `atlas-*` names are the older names of the
+Every command has a `sextant-*` name (on `main`; the 0.1.1 release has 18 of them, see the note under
+Quick facts). The `atlas-*` names are the older names of the
 same commands and keep working, so nothing you typed, scheduled or pasted into a
 client's settings with an earlier version changes:
 

@@ -7,6 +7,7 @@ Commands:
   atlas-backup install  register Windows Task Scheduler daily job (requires elevation)
 """
 
+from atlas_plus._next_step import doc as _doc  # a doc a pip install can open (AG140)
 import json
 import os
 import subprocess
@@ -238,7 +239,7 @@ def verify():
     if not RCLONE_REMOTE:
         # The `now` path had this branch; verify printed "Remote '' not found" (FN1, final pass).
         console.print("[red]ATLAS_RCLONE_REMOTE is not set.[/red] Name the rclone remote to verify "
-                      "(see docs/CONFIGURATION.md, backup).")
+                      f"(see {_doc('CONFIGURATION.md')}, backup).")
         raise typer.Exit(1)
     result = _rclone("version", capture=True)
     if result.returncode != 0:
@@ -274,7 +275,7 @@ def verify():
             f"[red]Remote '{RCLONE_REMOTE}' not found.[/red] "
             f"Create it with `rclone config` (use a crypt remote for cloud "
             f"targets: https://rclone.org/crypt/), or point "
-            f"ATLAS_RCLONE_REMOTE at an existing remote (docs/CONFIGURATION.md)."
+            f"ATLAS_RCLONE_REMOTE at an existing remote ({_doc('CONFIGURATION.md')})."
         )
         console.print(f"Configured remotes: {list(remotes) or '(none)'}")
         raise typer.Exit(1)
@@ -356,8 +357,8 @@ def now(
             "(a crypt remote for any cloud target: https://rclone.org/crypt/), then set "
             "ATLAS_RCLONE_REMOTE=<name> and optionally ATLAS_RCLONE_ROOT=<folder>. "
             "To back up without rclone, copy the corpus folder with any tool you trust "
-            "(docs/GETTING-STARTED.md, 'Backing up'). In a container, back up the data volume instead "
-            "(docs/HOWTO-docker.md, the busybox tar recipe)."
+            f"({_doc('GETTING-STARTED.md')}, 'Backing up'). In a container, back up the data volume instead "
+            f"({_doc('HOWTO-docker.md')}, the busybox tar recipe)."
         )
         raise typer.Exit(1)
 

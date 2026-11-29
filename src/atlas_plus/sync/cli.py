@@ -10,6 +10,7 @@ HTTP pairing route by design (design doc F3).
 
 from __future__ import annotations
 
+from atlas_plus._next_step import doc as _doc  # a doc a pip install can open (AG140)
 import argparse
 import json
 import os
@@ -73,6 +74,10 @@ def cmd_pair(args: argparse.Namespace) -> int:
     print(f"paired {device.kind} '{device.name}' (id {device.device_id})")
     print("token (SHOWN ONCE, store it in the device's env as ATLAS_SYNC_DEVICE_TOKEN):")
     print(f"  {token}")
+    print("on the device, set it together with this hub's address (ATLAS_SYNC_HUB), for example:")
+    print("  PowerShell:  setx ATLAS_SYNC_DEVICE_TOKEN \"<the token>\"; setx ATLAS_SYNC_HUB \"http://<this hub>:<port>\"")
+    print("  bash/zsh:    export ATLAS_SYNC_DEVICE_TOKEN='<the token>' ATLAS_SYNC_HUB='http://<this hub>:<port>'")
+    print("  (setx applies to NEW terminals; add the export line to ~/.bashrc or ~/.zshrc to keep it)")
     if device.kind == "peer":
         print(f"peer allowlist: {', '.join(device.prefixes)}")
     return 0
@@ -117,8 +122,10 @@ def cmd_devices(args: argparse.Namespace) -> int:
     # The columns were fixed at 20/24: once an id showed, the rows no longer lined up (SEX-023)
     w_label = max([20] + [len(r[0]) for r in table])
     w_scope = max([24] + [len(r[2]) for r in table])
+    print(f"  {'NAME':<{w_label}} {'KIND':<7} {'SCOPE':<{w_scope}} LAST CHECK-IN")
     for label, kind, scope, seen, flags in table:
         print(f"  {label:<{w_label}} {kind:<7} {scope:<{w_scope}} last check-in: {seen}{flags}")
+    print("  (scope rw: reads and writes the corpus; ro: reads only; [folders]: only those folders)")
     if hidden:
         print(f"  ({hidden} revoked, hidden: --all shows them)")
     return 0
@@ -138,18 +145,20 @@ def cmd_status(args: argparse.Namespace) -> int:
     local = manifest.build_manifest(root)
     print(f"corpus: {root}")
     print(f"  syncable files: {len(local['files'])}")
-    print(f"  manifest hash:  {local['manifest_hash'][:16]}")
+    print(f"  manifest hash:  {local['manifest_hash'][:16]} (a fingerprint of these files: it changes when any of them changes)")
     rows = [d for d in devices.load_devices() if not d.revoked]
     hub = os.environ.get("ATLAS_SYNC_HUB", "")
     if rows:
-        print(f"  paired: {len(rows)} active principal(s) (this is a hub)")
+        print(f"  paired: {len(rows)} active device(s) or peer(s) (this machine is a hub)")
     if hub:
         base = store.load_base_manifest("hub") or {}
         last = base.get("generated_utc", "never")
-        print(f"  hub: {hub} (last sync base {last})")
+        print(f"  hub: {hub} (last completed sync with it: {last})")
+        if rows:  # the hub's own shell has ATLAS_SYNC_HUB set: it read as if the hub synced with itself
+            print("  (ATLAS_SYNC_HUB is set in this shell, so this machine is also a device of that hub)")
         if _plain_http_remote(hub):  # status said nothing about an http:// hub address (SEX-023)
             print("  WARNING: the hub address is plain http:// to another machine: the token and your notes "
-                  "travel unencrypted (use https://, a tunnel or a VPN; docs/HOWTO-sync.md)")
+                  f"travel unencrypted (use https://, a tunnel or a VPN; {_doc('HOWTO-sync.md')})")
     if not rows and not hub:
         print("  role: not paired as a hub, no hub configured (ATLAS_SYNC_HUB)")
     conflicts = root / "_atlas" / "sync-conflicts"
@@ -200,10 +209,10 @@ def cmd_plan(args: argparse.Namespace) -> int:
     print(plan.summary())
     if plan.hub_restored:
         from atlas_plus.sync.client import RESTORED_HUB_AHEAD
-        print(f"  WARNING: {RESTORED_HUB_AHEAD} (docs/HOWTO-sync.md, After the hub was restored from a backup)")
+        print(f"  WARNING: {RESTORED_HUB_AHEAD} ({_doc('HOWTO-sync.md')}, After the hub was restored from a backup)")
     if plan.hub_older:
         from atlas_plus.sync.client import HUB_OLDER
-        print(f"  WARNING: {HUB_OLDER.format(n=len(plan.hub_older))} (docs/HOWTO-sync.md, After the hub was restored from a backup)")
+        print(f"  WARNING: {HUB_OLDER.format(n=len(plan.hub_older))} ({_doc('HOWTO-sync.md')}, After the hub was restored from a backup)")
     share = _share_args(args)
     if share and plan.in_sync == 0 and not (plan.to_pull or plan.to_push or plan.conflicts or plan.proposed):
         print("  note: nothing on either side matches this share (check it against the hub's --prefix; "
@@ -237,6 +246,9 @@ def cmd_sync(args: argparse.Namespace) -> int:
         print(f"sync refused: {exc}", file=sys.stderr)
         return 2
     print(report.summary())
+    if getattr(report, "denied", None):
+        print(f"  denied: {len(report.denied)} file(s) the hub refused for this device (outside its folders, "
+              "or the device is read-only); the errors name each file")
     if args.dry_run:  # it printed only counts: name the files, as `plan` does (SEX-023)
         for rel in report.would_pull:
             print(f"  would pull: {_safe(rel)}")
@@ -272,7 +284,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
         where = report.parked.get(rel) or str(root / "_atlas" / "sync-conflicts")
         both = " (the hub also parked your pushed copy)" if rel in report.push_conflicts else ""
         print(f"  CONFLICT: {_safe(rel)} -- your copy is kept; the hub's copy is parked at {where}{both} "
-              "(resolve, then archive or delete the parked copy; docs/HOWTO-sync.md, Conflict handling)")
+              f"(resolve, then archive or delete the parked copy; {_doc('HOWTO-sync.md')}, Conflict handling)")
     if report.proposed:
         print(f"  {len(report.proposed)} proposal(s) awaiting the hub's review (unchanged since you sent them)")
     leftover = root / "_atlas" / "sync-conflicts"
@@ -406,8 +418,17 @@ def cmd_checkin(args: argparse.Namespace) -> int:
                                               (n_kept, "edited here, deleted on the hub"),
                                               (n_big, "too large for the hub")) if n]
         print(f"not current: only differences sync will not act on: {', '.join(bits)}; see `{_prog_name()} plan` "
-              "(remove or archive the file on every side to clear it; docs/HOWTO-sync.md, Deletes)")
+              f"(remove or archive the file on every side to clear it; {_doc('HOWTO-sync.md')}, Deletes)")
         return 1
+    if not same:
+        parked = root / "_atlas" / "sync-conflicts"
+        n_conf = (sum(1 for p in parked.rglob("*") if p.is_file() and not p.name.endswith(".meta.json"))
+                  if parked.exists() else 0)
+        if n_conf:
+            print(f"hub has different corpus state: {n_conf} unresolved conflict(s) under _atlas/sync-conflicts/ "
+                  f"(the conflict a sync reported) keep it different until you resolve them "
+                  f"({_doc('HOWTO-sync.md')}, Conflict handling; run: {_prog_name()} plan)")
+            return 1
     print("in sync with hub" if same else f"hub has different corpus state (run: {_prog_name()} plan)")
     return 0 if same else 1
 
@@ -438,7 +459,7 @@ def cmd_accept_restore(args: argparse.Namespace) -> int:
             print(f"  {_safe(rel)}")
     if gone:
         print(f"accepted {len(gone)} file(s) the hub no longer holds; devices KEEP their copies and report them "
-              "as deleted remotely (deletes never sync; remove or archive them on each device: docs/HOWTO-sync.md, "
+              f"as deleted remotely (deletes never sync; remove or archive them on each device: {_doc('HOWTO-sync.md')}, "
               "Deletes):")
         for rel in gone:
             print(f"  {_safe(rel)}")

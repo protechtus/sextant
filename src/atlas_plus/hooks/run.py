@@ -19,6 +19,17 @@ TARGETS = {
 }
 
 
+def _set(name: str, value: str) -> None:
+    """One `--env` flag. `SEXTANT_<NAME>` also sets `ATLAS_<NAME>`: the package was imported (and the spellings
+    adopted) before this flag was read, and an explicit flag must win over an `ATLAS_<NAME>` the shell inherited
+    (AG139: setup writes the spelling the user typed into the hook line)."""
+    os.environ[name] = value
+    from atlas_plus._envnames import twin_of
+    twin = twin_of(name)
+    if twin is not None:
+        os.environ[twin] = value
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     target = None
@@ -30,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
                 print("atlas_plus.hooks.run: --env needs NAME=VALUE", file=sys.stderr)
                 return 2
             k, v = args[i + 1].split("=", 1)
-            os.environ[k] = v
+            _set(k, v)
             i += 2
             continue
         if a.startswith("--env="):
@@ -38,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
             if k is None:
                 print("atlas_plus.hooks.run: --env needs NAME=VALUE", file=sys.stderr)
                 return 2
-            os.environ[k] = v
+            _set(k, v)
             i += 1
             continue
         if a in ("-h", "--help"):

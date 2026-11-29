@@ -73,8 +73,16 @@ def interpreter() -> str:
 
 
 def _collect(names: tuple[str, ...], environ: dict | None = None) -> dict[str, str]:
+    """The set variables among ``names``, each under the spelling the user typed (`SEXTANT_<NAME>` or
+    `ATLAS_<NAME>`, `_envnames.spelled`): the registration then carries the name the user knows (AG139)."""
+    from atlas_plus import _envnames
     env = os.environ if environ is None else environ
-    return {k: env[k] for k in names if env.get(k, "").strip()}
+    out = {}
+    for k in names:
+        v = env[k] if k in env else env.get(_envnames.NEW_PREFIX + k[len(_envnames.OLD_PREFIX):], "")
+        if v.strip():
+            out[_envnames.spelled(k, env)] = v
+    return out
 
 
 def path_env(environ: dict | None = None) -> dict[str, str]:
@@ -239,12 +247,14 @@ def opencode_json(python: str, env: dict[str, str], name: str = SERVER_NAME) -> 
     return {"$schema": "https://opencode.ai/config.json", "mcp": {name: entry}}
 
 
+# The published docs folder: what `_next_step.doc()` names when the install has no docs/ on disk.
+DOCS_BASE = "https://github.com/protechtus/sextant/blob/main/docs/"
+
+
 def _self_hosting_doc() -> str:
     """The server guide: the file in a clone, the public URL for a package install (no docs/)."""
-    local = Path(__file__).resolve().parents[2] / "docs" / "HOWTO-self-hosting.md"
-    if local.exists():
-        return "docs/HOWTO-self-hosting.md"
-    return "https://github.com/protechtus/sextant/blob/main/docs/HOWTO-self-hosting.md"
+    from atlas_plus._next_step import doc
+    return doc("HOWTO-self-hosting.md")
 
 
 def hooks_json(python: str, env: dict[str, str], posix: bool | None = None) -> dict:
@@ -346,6 +356,8 @@ def describe(environ: dict | None = None, name: str = SERVER_NAME) -> dict:
                                             "--token $env:ATLAS_MCP_TOKEN"),
         "docs": _self_hosting_doc(),
     }
+    from atlas_plus import _envnames
+    out["http"] = {k: (_envnames.spell_text(v, environ) if isinstance(v, str) else v) for k, v in out["http"].items()}
     import shutil as _shutil
     out["claude_on_path"] = _shutil.which("claude") is not None
     if distro:
@@ -377,6 +389,12 @@ def piece_errors(info: dict, client: str) -> list[str]:
     return list(dict.fromkeys(errs[k] for k in keys if k in errs))
 
 
+def _spell(text: str) -> str:
+    """setup's own prose with each setting it names in the user's spelling (AG139)."""
+    from atlas_plus._envnames import spell_text
+    return spell_text(text)
+
+
 def render(info: dict, client: str = "all") -> str:
     env = info["env"]
     lines: list[str] = []
@@ -400,8 +418,8 @@ def render(info: dict, client: str = "all") -> str:
         if env:
             lines.append("  baked in    : " + ", ".join(f"{k}={v}" for k, v in env.items()))
         else:
-            lines.append("  baked in    : nothing (home-directory defaults; set ATLAS_MEMORY_ROOT "
-                         "or ATLAS_WORKSPACE_ROOT first to relocate, then run setup again)")
+            lines.append(_spell("  baked in    : nothing (home-directory defaults; set ATLAS_MEMORY_ROOT "
+                                "or ATLAS_WORKSPACE_ROOT first to relocate, then run setup again)"))
         # About ninety lines for five clients, hooks and HTTP: a first-timer could not tell which part
         # was theirs (laptop install, 2026-11-23, SEX-043).
         lines.append("  you need    : ONE of the numbered sections, the one for your client (Claude Code: "
@@ -477,6 +495,7 @@ def render(info: dict, client: str = "all") -> str:
                  "A re-run of `--out` keeps --env flags you added. One settings file runs every install's hooks for every "
                  "session: a second install needs ATLAS_HOOK_SCOPE=<its project directories> (set it before running setup) "
                  "or only one install's hooks.")
+        _hint = _spell(_hint)
         if client == "all":
             lines.append(_hint)
         else:
@@ -512,8 +531,8 @@ def render(info: dict, client: str = "all") -> str:
                       f"only: -p 127.0.0.1:{h.get('port', 8765)}:{h.get('port', 8765)})",
                       "   " + h["remote_claude_code"],
                       f"   (behind an ingress; on a LAN or the same host the URL is {h['lan_url']}, and for "
-                      "another machine on the LAN the server must bind beyond loopback: ATLAS_MCP_HOST=<this "
-                      "machine's LAN address>; make the token with " + _keygen() + "; pass it from a variable, since `claude mcp get` "
+                      + _spell("another machine on the LAN the server must bind beyond loopback: ATLAS_MCP_HOST=<this "
+                               "machine's LAN address>; make the token with ") + _keygen() + "; pass it from a variable, since `claude mcp get` "
                       "and shell history show it)",
                       "   Prove a write over HTTP from the client machine, with that machine's own Python that "
                       "has the package (or scripts/mcp_roundtrip.py from a clone): " + h["verify_http"],
@@ -523,8 +542,8 @@ def render(info: dict, client: str = "all") -> str:
                           else "; " + _setup_there()) + ")",
                       f"   (curl -s http://<host>:{h.get('port', 8765)}/health answers without a token; 10 failed "
                       "requests from one source lock it out for 5 min (429), and every client behind "
-                      "one NAT, Docker's bridge included, shares that counter: ATLAS_MCP_TRUSTED_PEERS=<ip> "
-                      "exempts a peer you own)",
+                      + _spell("one NAT, Docker's bridge included, shares that counter: ATLAS_MCP_TRUSTED_PEERS=<ip> "
+                               "exempts a peer you own)"),
                       f"   Full server setup (systemd, Caddy, Tailscale): {h['docs']}", ""]
         # One form, the one THIS install must type, the same as init's next steps (SEX-043 f, AG107).
         from atlas_plus import _next_step
@@ -550,7 +569,7 @@ def _hook_workspace(item) -> str:
     # shlex.quote writes a single quote inside the value as '"'"': the value ended at the first quote, so
     # `ws o'q` and `ws o'r` were one workspace and the second install removed the first one's hooks (MN73)
     s = s.replace("'\"'\"'", "\x00")
-    m = _re.search(r"(['\"]?)ATLAS_WORKSPACE_ROOT=(['\"]?)", s)
+    m = _re.search(r"(['\"]?)(?:ATLAS|SEXTANT)_WORKSPACE_ROOT=(['\"]?)", s)  # either spelling names one workspace (AG139)
     if not m:
         return ""
     q = m.group(1) or m.group(2)
@@ -614,7 +633,8 @@ def _keep_hand_env(item, replaced: list):
         have, target = _env_flags(cmd)
         if not target or not cmd.endswith(" " + target):
             continue
-        names = {k for k, _ in have}
+        from atlas_plus import _envnames
+        names = {_envnames.canonical(k) for k, _ in have}  # `SEXTANT_X` and `ATLAS_X` are one setting (AG139)
         extra = []
         for old in replaced:
             for oh in _commands(old):
@@ -624,8 +644,8 @@ def _keep_hand_env(item, replaced: list):
                 for k, v in pairs:
                     if k in os.environ and not os.environ[k].strip():
                         continue  # `ATLAS_HOOK_SCOPE= sextant setup ...` un-scopes: a baked value could never be removed (MN73)
-                    if k not in names:
-                        names.add(k)
+                    if _envnames.canonical(k) not in names:
+                        names.add(_envnames.canonical(k))
                         extra.append(f" --env {shlex.quote(f'{k}={v}')}")
         if extra:
             h["command"] = cmd[: -len(target)].rstrip() + "".join(extra) + " " + target
@@ -676,15 +696,16 @@ def _note_other_installs(merged, piece) -> None:
     spaces = {_hook_workspace(i) for i in ours}
     if len(ours) < 2 or len(spaces) < 2:
         return
-    unscoped = [i for i in ours if "ATLAS_HOOK_SCOPE=" not in json.dumps(i)]
+    unscoped = [i for i in ours if "ATLAS_HOOK_SCOPE=" not in json.dumps(i) and "SEXTANT_HOOK_SCOPE=" not in json.dumps(i)]
     if not unscoped:
         return
-    print("sextant setup: this settings file now holds the Stop hooks of "
+    from atlas_plus._envnames import spell_text
+    print(spell_text("sextant setup: this settings file now holds the Stop hooks of "
           f"{len(spaces)} Sextant installs; Claude Code runs every one for every session, so each "
           "install summarises every session into its own corpus (and every SessionStart hook primes "
           "it). Keep one install's hooks, or scope each: re-run setup with ATLAS_HOOK_SCOPE=<the "
           f"directories whose sessions it owns, '{os.pathsep}'-separated> in the environment (or add "
-          "`--env ATLAS_HOOK_SCOPE=<dir>` to both of its commands).", file=sys.stderr)
+          "`--env ATLAS_HOOK_SCOPE=<dir>` to both of its commands)."), file=sys.stderr)
 
 
 def _write_out(path: Path, file_text: str, piece) -> None:

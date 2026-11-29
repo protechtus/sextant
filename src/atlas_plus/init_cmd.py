@@ -218,9 +218,10 @@ def main() -> None:
     if result["memory_root"] in result["existed"]:
         print(f"\nFound an existing corpus at {result['memory_root']}: it is kept and reused. "
               "Nothing in it is overwritten; only missing pieces are added.")
-    print("\nBoth folders sit outside this install: they stay when a virtual environment is removed and "
-          "every Sextant\ninstall on this account uses them (relocate with ATLAS_MEMORY_ROOT and "
-          "ATLAS_STATE_DIR; `sextant uninstall`\nreports them).")
+    from atlas_plus._envnames import spell_text  # the relocate hint names the spelling the user typed (AG139)
+    print(spell_text("\nBoth folders sit outside this install: they stay when a virtual environment is removed and "
+                     "every Sextant\ninstall on this account uses them (relocate with ATLAS_MEMORY_ROOT and "
+                     "ATLAS_STATE_DIR; `sextant uninstall`\nreports them)."))
     if result["created"]:
         print(f"\n{verb}:")
         for p in result["created"]:

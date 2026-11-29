@@ -1,6 +1,7 @@
 """Small filesystem helpers shared by the indexer, the doctor scan and the importer."""
 from __future__ import annotations
 
+from atlas_plus._next_step import doc as _doc  # a doc a pip install can open (AG140)
 import os
 from pathlib import Path
 
@@ -103,7 +104,7 @@ def mode_fix(path: str, mounts_text: str | None = None) -> str:
             return f"chmod 700 {shlex.quote(str(path))}"  # a Windows drive mounted with metadata keeps modes: chmod works
         if fstype in _NO_MODE_FS or drvfs:
             return (f"this folder is on {mnt}, a Windows or FAT drive where chmod has no effect; move it under your "
-                    f"Linux home (set ATLAS_WORKSPACE_ROOT, see docs/CONFIGURATION.md) or remount {mnt} with the "
+                    f"Linux home (set ATLAS_WORKSPACE_ROOT, see {_doc('CONFIGURATION.md')}) or remount {mnt} with the "
                     f"metadata option")
     return f"chmod 700 {shlex.quote(str(path))}"
 

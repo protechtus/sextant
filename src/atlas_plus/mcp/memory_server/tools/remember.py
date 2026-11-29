@@ -18,7 +18,7 @@ from typing import Optional
 from atlas_plus.autonomous import require_autonomous_writes
 
 from ..config import MEMORY_ROOT
-from ..routing import _scrub_controls, append_fact, confirm_fact, resolve_target
+from ..routing import _NO_FM_CONFIRM, _scrub_controls, append_fact, confirm_fact, resolve_target
 from ..versioning import version_before_write
 from atlas_plus._readahead import read_note_text
 
@@ -380,9 +380,10 @@ def memory_remember(
     root = Path(_routing.MEMORY_ROOT)   # not target.parents[1]: a slash topic is deeper (AG22)
     if not root.exists():
         return {"ok": False, "file": None, "version_copy": None,
-                "error": (f"memory root does not exist: {root} -- run sextant-init there, or pass "
-                          "ATLAS_MEMORY_ROOT (or ATLAS_WORKSPACE_ROOT) to the MCP server; "
-                          "`sextant setup` prints the registration with them baked in")}
+                "error": f"memory root does not exist: {root} -- run sextant-init there, or pass "
+                         + __import__("atlas_plus._envnames", fromlist=["spell_text"]).spell_text(
+                             "ATLAS_MEMORY_ROOT (or ATLAS_WORKSPACE_ROOT) to the MCP server; ")  # AG139
+                         + "`sextant setup` prints the registration with them baked in"}
 
     if _already_in_note(fact, target):
         try:
@@ -394,9 +395,13 @@ def memory_remember(
                 "autocommit_note": None, "anti_warning": None,
                 "note": f"Already remembered in {_rel}: the same fact stands there, nothing was written"}
 
-    _vh: dict = {"path": None}
+    _vh: dict = {"path": None, "before": b""}
 
     def _version(t: Path) -> None:
+        try:
+            _vh["before"] = t.read_bytes()
+        except OSError:
+            _vh["before"] = b""
         _vh["path"] = version_before_write(t)
 
     try:
@@ -446,7 +451,17 @@ def memory_remember(
         "autocommit_note": _ac_note or None,
         "duplicate_hint": f"Similar content at {dup['path']} (sim={dup['score']})" if dup else None,
         "anti_warning": anti_hit,
+        **_converted_field(_vh["before"], target, version_path),
     }
+
+
+def _converted_field(before: bytes, target: Path, version_path) -> dict:
+    """{"converted": <sentence>} when the write changed the note's encoding or line ends, else {} (AG140)."""
+    if not before:
+        return {}
+    from ..routing import conversion_note
+    conv = conversion_note(before, target, version_path)
+    return {"converted": conv} if conv else {}
 
 
 def memory_confirm(path: str, source: str = "agent", interactive: bool = False) -> dict:
@@ -479,11 +494,24 @@ def memory_confirm(path: str, source: str = "agent", interactive: bool = False) 
             return {"ok": False, "path": path, "confirmed": None, "error": f"{path} holds git conflict markers (<<<<<<< / >>>>>>>): resolve the merge first"}  # the sibling of remember's refusal (AG47)
     except OSError:
         pass
+    from ..routing import conversion_note, has_frontmatter
+    before = b""
+    if target.exists():
+        try:
+            before = target.read_bytes()
+        except OSError:
+            before = b""
+        # A note with no frontmatter has nowhere to record the confirmation: refuse BEFORE the version
+        # copy and the rewrite, so a refusal leaves the file and versions/ as they were (AG140).
+        if before and not has_frontmatter(read_note_text(target, "utf-8-sig")):
+            return {"ok": False, "path": path, "confirmed": None,
+                    "error": f"{path}: " + _NO_FM_CONFIRM}
+    vcopy = None
     try:
         # Version copy before the frontmatter rewrite, like memory_remember.
         # The target is resolved, so the corpus root must be too.
         if target.exists():
-            version_before_write(target, root=Path(_read.MEMORY_ROOT).resolve())
+            vcopy = version_before_write(target, root=Path(_read.MEMORY_ROOT).resolve())
         ok = confirm_fact(target, source=source)
     except Exception as e:
         from atlas_plus import _next_step  # the sibling of memory_remember's refused write (SEX-048)
@@ -493,4 +521,8 @@ def memory_confirm(path: str, source: str = "agent", interactive: bool = False) 
         return {"ok": False, "path": path, "confirmed": None, "error": f"File not found: {path}"}
     from datetime import date
     confirmed = date.today().isoformat()
-    return {"ok": True, "path": path, "confirmed": confirmed, "error": None}
+    out = {"ok": True, "path": path, "confirmed": confirmed, "error": None}
+    conv = conversion_note(before, target, vcopy)
+    if conv:
+        out["converted"] = conv   # only when the rewrite changed the encoding or the line ends (AG140)
+    return out

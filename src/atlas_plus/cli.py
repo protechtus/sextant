@@ -800,7 +800,8 @@ def gather_components(probe_ports: bool = True) -> list[dict]:
         "status": "ready" if auto else "disabled",
         "disable": "off by default on purpose; enable deliberately: ATLAS_AUTONOMOUS=on",
     })
-    return out
+    from atlas_plus._envnames import spell_text  # each setting in the user's spelling (AG139)
+    return [{k: (spell_text(v) if isinstance(v, str) else v) for k, v in c.items()} for c in out]
 
 
 _STATUS_STYLE = {
@@ -833,6 +834,18 @@ def cmd_components(
     name, _ = _brand()
     from rich.table import Table
 
+    if console.width < 120:
+        # At 80 columns the table folded `ATLAS_SEMANTIC_SEARCH=off` inside a cell, so no setting could be
+        # copied (laptop round 2 E, AG139): one block per component, each line unwrapped.
+        from rich.markup import escape
+        console.print(f"[bold]{name} components[/bold]")
+        for c in comps:
+            style = _STATUS_STYLE.get(c["status"], "") or "default"
+            console.print(f"[bold]{escape(c['name'])}[/bold]: [{style}]{c['status']}[/{style}]", soft_wrap=True)
+            console.print(f"  what: {escape(c['what'])}", soft_wrap=True, highlight=False)
+            console.print(f"  off:  {escape(c['disable'])}", soft_wrap=True, highlight=False)
+        _footer_components()
+        return
     table = Table(title=f"{name} components")
     table.add_column("component", style="bold")
     table.add_column("status")
@@ -842,10 +855,15 @@ def cmd_components(
         style = _STATUS_STYLE.get(c["status"], "")
         table.add_row(c["name"], f"[{style}]{c['status']}[/{style}]", c["what"], c["disable"])
     console.print(table)
-    console.print(
+    _footer_components()
+
+
+def _footer_components() -> None:
+    from atlas_plus._envnames import spell_text
+    console.print(spell_text(
         "[dim]'running' = something answers on that loopback port; another install on this "
         "machine shows here too. Ports come from ATLAS_*_PORT.[/dim]"
-    )
+    ))
     console.print(
         "[dim]Only the memory corpus is essential. Every service is opt-in: "
         "it is 'on' exactly while you run it, and stopping it never corrupts "

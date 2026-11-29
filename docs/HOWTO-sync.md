@@ -39,6 +39,17 @@ with HTTPS on a VPS. The hub itself never terminates public traffic.
 
 ## Device setup (the spoke)
 
+On Windows (PowerShell) the same two settings are:
+
+```powershell
+$env:ATLAS_SYNC_HUB = "https://sync.example.com"          # this window only
+$env:ATLAS_SYNC_DEVICE_TOKEN = "paste-token-here"
+setx ATLAS_SYNC_HUB "https://sync.example.com"            # every NEW window (not the one you typed it in)
+setx ATLAS_SYNC_DEVICE_TOKEN "paste-token-here"
+```
+
+`SEXTANT_SYNC_HUB` and `SEXTANT_SYNC_DEVICE_TOKEN` are read the same way. On macOS and Linux:
+
 ```bash
 # On the device, set (and persist in your shell profile) the hub address
 # and the pairing token you were shown:

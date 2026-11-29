@@ -998,6 +998,8 @@ def test_setup_names_the_server_guide_by_url_without_a_docs_dir(monkeypatch, tmp
     from atlas_plus import setup_cmd as sc
     assert sc._self_hosting_doc() == "docs/HOWTO-self-hosting.md"   # in the clone
     monkeypatch.setattr(sc, "__file__", str(tmp_path / "site-packages" / "atlas_plus" / "setup_cmd.py"))
+    from atlas_plus import _next_step as ns   # the helper that answers since sweep 42 looks beside its own file
+    monkeypatch.setattr(ns, "__file__", str(tmp_path / "site-packages" / "atlas_plus" / "_next_step.py"))
     url = sc._self_hosting_doc()
     assert url.startswith("https://") and url.endswith("/docs/HOWTO-self-hosting.md")
 

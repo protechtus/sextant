@@ -197,6 +197,33 @@ def _read_note_strict(target: Path) -> str:
     return raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
 
 
+def has_frontmatter(raw: str) -> bool:
+    """True when ``raw`` opens with a frontmatter block the field writers below can update."""
+    return raw.startswith("---") and raw.find("\n---", 3) != -1
+
+
+def conversion_note(before: bytes, after_path: Path, version_copy: "Path | str | None") -> "str | None":
+    """One short sentence when a rewrite changed a note's encoding or line ends (AG140), else None. The
+    writers save UTF-8 with LF: a Notepad "Unicode" or BOM note, or CRLF line ends, change on the first write."""
+    try:
+        after = after_path.read_bytes()
+    except OSError:
+        return None
+    enc = {b"\xff\xfe": "UTF-16 LE", b"\xfe\xff": "UTF-16 BE"}.get(before[:2])
+    if enc is None and before[:3] == b"\xef\xbb\xbf" and after[:3] != b"\xef\xbb\xbf":
+        enc = "UTF-8 with BOM"
+    crlf = (b"\r\x00\n\x00" in before or b"\x00\r\x00\n" in before) if enc and enc.startswith("UTF-16") else b"\r\n" in before
+    changes = []
+    if enc:
+        changes.append(f"{enc} became UTF-8")
+    if crlf and b"\r\n" not in after:
+        changes.append("CRLF line ends became LF")
+    if not changes:
+        return None
+    where = f"the original is kept at {version_copy}" if version_copy else "the original is kept under versions/"
+    return "rewritten: " + ", ".join(changes) + "; " + where
+
+
 def _refuse_nul(target: Path, text: str) -> None:
     """A note that decodes as UTF-8 but holds NUL characters is UTF-16 saved without a byte-order mark:
     rewriting it as text turns each CRLF into two line ends and mixes two encodings (MN100)."""
@@ -1081,6 +1108,10 @@ def _mark_search_dirty() -> None:
         pass
 
 
+_NO_FM_CONFIRM = ("the note has no frontmatter (no --- block at its top), and a confirmation is recorded there: "
+                  "nothing was written. Add a block such as '---' / 'title: ...' / '---' at the top, then confirm again")
+
+
 def confirm_fact(target: Path, source: str = "agent") -> bool:
     """Update last_confirmed and updated for a memory file without appending content.
 
@@ -1093,8 +1124,12 @@ def confirm_fact(target: Path, source: str = "agent") -> bool:
     with _write_lock(target):
         raw = read_note_text(target, "utf-8-sig")
         _refuse_nul(target, raw)
+        if not has_frontmatter(raw):
+            raise ValueError(_NO_FM_CONFIRM)
         raw = _update_frontmatter_field(raw, "updated", date_str)
         raw = _update_frontmatter_field(raw, "last_confirmed", date_str)
+        # Who confirmed it: the tool's `source` argument (AG140). `source:` stays the writer's provenance.
+        raw = _update_frontmatter_field(raw, "confirmed_by", _prov_token(source, 60) or "agent")
         if "decisions" in target.parts:
             # Confirming a decision is reviewing it (the decisions command keyed on last_reviewed, AG20).
             raw = _update_frontmatter_field(raw, "last_reviewed", date_str)
@@ -1223,6 +1258,8 @@ def mark_contradiction(path_a: str, path_b: str) -> tuple[bool, bool]:
         try:
             with _write_lock(target):
                 raw = read_note_text(target, "utf-8-sig")
+                if not has_frontmatter(raw):
+                    continue   # nothing to record it in: never report a mark that left no trace (AG140)
                 raw = _append_to_frontmatter_list(raw, "contradictions", other_rel)
                 _atomic_write_text(target, raw)
             if this_rel == path_a:

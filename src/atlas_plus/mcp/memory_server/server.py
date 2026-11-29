@@ -550,9 +550,11 @@ def memory_confirm_tool(path: str, source: str = "agent") -> dict:
 
     Args:
         path:   Relative path within .memory/ (e.g. 'reference/acme.md').
-        source: Who confirmed it (agent | human-direct | telegram).
+        source: Who confirmed it (agent | human-direct | telegram); stored as `confirmed_by:`
+                (a caller on the MCP wire is stored as `agent`, like every MCP write).
 
-    Returns {ok, path, confirmed, error}.
+    Returns {ok, path, confirmed, error}, plus `converted` when the rewrite changed the note's encoding
+    or line ends (the original is kept under versions/). A note without frontmatter is refused.
     """
     return memory_confirm(path=path, source=_agent_source(source), interactive=True)
 
@@ -570,8 +572,8 @@ def memory_list_confirmed_tool(since_days: int = 7, limit: int = 50) -> list[dic
         since_days: How many days back to look (default 7).
         limit:      Max files to return (capped at 200).
 
-    Returns list of {path, title, last_confirmed, confidence, source} dicts,
-    sorted newest confirmation first.
+    Returns list of {path, title, last_confirmed, confidence, source, confirmed_by} dicts
+    (`source` wrote the note, `confirmed_by` confirmed it), sorted newest confirmation first.
     """
     from .tools.list import memory_list_confirmed
     return memory_list_confirmed(since_days=since_days, limit=limit)
@@ -1445,7 +1447,7 @@ def _make_auth_middleware(token: str):
             # Cloudflare tunnel health check work without a token and stop 404-ing.
             if request.url.path == "/health":
                 from starlette.responses import JSONResponse
-                return JSONResponse({"status": "ok", "service": "atlas-mcp"})
+                return JSONResponse({"status": "ok", "service": "atlas-mcp", "product": "sextant"})
             ip = _client_ip(request)
             # The operator's own loopback clients (no forwarded source) are never locked
             # out -- a stale token in one local client must not block every other for five
@@ -1534,7 +1536,7 @@ def _build_http_app(token: str):
         class _Health(BaseHTTPMiddleware):
             async def dispatch(self, request, call_next):
                 if request.url.path == "/health":
-                    return JSONResponse({"status": "ok", "service": "atlas-mcp"})
+                    return JSONResponse({"status": "ok", "service": "atlas-mcp", "product": "sextant"})
                 return await call_next(request)
 
         asgi_app.add_middleware(_Health)

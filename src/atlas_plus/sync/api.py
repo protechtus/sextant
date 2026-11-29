@@ -16,6 +16,7 @@ means every request is 401 and serving is safe by construction.
 
 from __future__ import annotations
 
+from atlas_plus._next_step import doc as _doc  # a doc a pip install can open (AG140)
 import hashlib
 import base64
 import binascii
@@ -201,7 +202,7 @@ def create_app(bind_host: str | None = None) -> FastAPI:
             from fastapi.responses import JSONResponse
             return JSONResponse(
                 {"detail": "Invalid Host header. Behind a proxy or tunnel, start the hub with "
-                           "ATLAS_SYNC_ALLOWED_HOSTS=<the public name> (docs/CONFIGURATION.md)."},
+                           f"ATLAS_SYNC_ALLOWED_HOSTS=<the public name> ({_doc('CONFIGURATION.md')})."},
                 status_code=421)
         return {"status": "ok", "role": "hub", "protocol": PROTOCOL_VERSION}
 

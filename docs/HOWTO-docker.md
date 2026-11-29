@@ -21,7 +21,7 @@ docker compose up -d mcp web        # memory server :8765 + dashboard :8766
 docker compose run --rm mcp sextant-init     # scaffold the corpus (once)
 docker compose exec mcp sextant-doctor       # corpus + state check
 
-curl -s http://127.0.0.1:8765/health         # {"status":"ok","service":"atlas-mcp"}
+curl -s http://127.0.0.1:8765/health         # {"status":"ok","service":"atlas-mcp","product":"sextant"}  ("service" keeps its older value so a monitor that matches it keeps working)
 docker compose exec mcp sextant verify       # stdio round-trip inside the image: ROUND-TRIP: OK
 docker compose exec mcp sextant search "install verified"   # the fact verify just wrote is on the volume
 ```

@@ -80,12 +80,39 @@ def corpus_elsewhere() -> str:
     Empty when a location variable is set: then the path shown is the one the user chose."""
     if any(os.environ.get(v) for v in ("ATLAS_WORKSPACE_ROOT", "ATLAS_MEMORY_ROOT")):
         return ""
-    return (" If you already made a corpus somewhere else, this terminal does not know where: set "
-            "ATLAS_WORKSPACE_ROOT here as you did then (and put it in your shell profile); init would "
-            "start a second, empty corpus.")
+    from atlas_plus._envnames import spell_text  # the spelling the user types elsewhere (AG139)
+    return spell_text(" If you already made a corpus somewhere else, this terminal does not know where: set "
+                      "ATLAS_WORKSPACE_ROOT here as you did then (and put it in your shell profile); init would "
+                      "start a second, empty corpus.")
 
 
 PYPI_UPGRADE = "pip install -U sextant-ai"
+
+def __getattr__(name: str):
+    # DOCS_BASE, the published docs folder, is spelled in setup_cmd.py only (with cli.py the one source
+    # file the release gate lets name the public repository); read lazily: setup_cmd calls doc() below.
+    if name == "DOCS_BASE":
+        from atlas_plus.setup_cmd import DOCS_BASE
+        return DOCS_BASE
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def _docs_dir():
+    """The docs/ folder of the clone this package runs from (an editable or source-tree run), else None."""
+    from pathlib import Path
+    d = Path(__file__).resolve().parents[2] / "docs"
+    return d if d.is_dir() else None
+
+
+def doc(name: str) -> str:
+    """A doc a message may name: `docs/<name>` where the clone holds it, the published copy otherwise.
+    A pip install has no docs/ folder, so a bare `docs/HOWTO-sync.md` led nowhere (AG140; the rule
+    setup's server guide and the command list already followed)."""
+    d = _docs_dir()
+    if d is not None and (d / name).is_file():
+        return f"docs/{name}"
+    from atlas_plus.setup_cmd import DOCS_BASE
+    return DOCS_BASE + name
 
 
 def _direct_url() -> dict:
@@ -144,7 +171,7 @@ def upgrade_line(kind: str | None = None) -> str:
     if kind == "git":
         src = install_source() or "<the address you installed from>"
         return (f"`pip install --force-reinstall --no-deps git+{src}` "
-                "(this copy came from git; every build is 0.1.0, so -U is a no-op)")
+                "(this copy came from git, and a git build carries the release's version number, so -U is a no-op)")
     if kind == "editable":
         return "`git pull` in your clone, then `pip install -e .` again (this copy is an editable clone)"
     if kind == "folder":
@@ -152,7 +179,7 @@ def upgrade_line(kind: str | None = None) -> str:
         where = f"in {folder}" if folder else "in the folder you installed from"
         return (f"`git pull` {where}, then `pip install -U .` there again (this copy was installed from "
                 "that folder: PyPI's `-U` line does nothing for it)")
-    return f"`{PYPI_UPGRADE}` (a source install updates differently: docs/GETTING-STARTED.md)"
+    return f"`{PYPI_UPGRADE}` (a source install updates differently: {doc('GETTING-STARTED.md')})"
 
 
 def stored_where(scope: str) -> str:

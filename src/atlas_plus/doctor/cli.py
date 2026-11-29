@@ -8,6 +8,7 @@ Usage:
 
 from __future__ import annotations
 
+from atlas_plus._next_step import doc as _doc  # a doc a pip install can open (AG140)
 from atlas_plus._readahead import read_note_text
 from atlas_plus._fsutil import make_private_dir
 from atlas_plus._term import safe as _safe  # note paths shown with escapes (SEX-048)
@@ -836,6 +837,22 @@ def _read_kw(scan: Optional[list["MemoryFile"]]) -> dict:
     return {} if scan is None else {"read": scan_reader(scan, MEMORY_ROOT)}
 
 
+def _utf16_without_bom(path: Path) -> bool:
+    """Certain only: UTF-16 saved WITHOUT a byte-order mark puts a NUL in nearly every other byte (the high
+    byte of each Latin character), all at even or all at odd offsets. Search indexed such a note with a NUL
+    between its letters, so no word in it matched and nothing said so (AG140). No other encoding is guessed."""
+    try:
+        raw = path.read_bytes()[:65536]
+    except OSError:
+        return False
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff") or len(raw) < 8:
+        return False
+    pairs = len(raw) // 2
+    even = raw[0:pairs * 2:2].count(0)
+    odd = raw[1:pairs * 2:2].count(0)
+    return max(even, odd) >= 0.4 * pairs and min(even, odd) <= 0.05 * pairs
+
+
 def check_memory_corpus(scan: Optional[list["MemoryFile"]] = None) -> dict:
     """First-run visibility: does the memory corpus exist, and is there anything in it?
 
@@ -900,6 +917,12 @@ def check_memory_corpus(scan: Optional[list["MemoryFile"]] = None) -> dict:
         result["duplicate_keys"] = _dupkeys[:10]
         result["duplicate_keys_hint"] = (f"{len(_dupkeys)} note(s) repeat a frontmatter key (two `priority:` lines after a merge, say): "
                                          "keep one of each: " + ", ".join(_dupkeys[:5]))
+    _u16 = [f.rel for f in files if f.text and "\x00" in f.text and _utf16_without_bom(root / f.rel)]
+    if _u16:
+        result["utf16_no_bom"] = _u16[:10]
+        result["utf16_no_bom_hint"] = (f"{len(_u16)} note(s) are UTF-16 without a byte-order mark, so search cannot "
+                                       "find their words: open each and save it as UTF-8 (Notepad: Save As, Encoding "
+                                       "UTF-8): " + ", ".join(_u16[:5]))
     bad_names = [f.rel for f in files if f.bad_name]
     if bad_names:
         result["bad_names"] = bad_names[:10]
@@ -1807,7 +1830,7 @@ def render_text(data: dict) -> str:
             lines.append(f"  \033[33mempty\033[0m  root: {mc.get('root')}")
         if mc.get("hint"):
             lines.append(f"  \033[33m{mc['hint']}\033[0m")
-        for extra_key in ("not_utf8_hint", "bad_names_hint", "conflict_markers_hint", "unmerged_hint", "duplicate_keys_hint", "import_copies_hint", "locks_hint", "crash_leftovers_hint", "conflict_copies_hint"):  # unmerged was JSON-only (AG49); the AG74 and AG78 hints were too (MN67)
+        for extra_key in ("not_utf8_hint", "utf16_no_bom_hint", "bad_names_hint", "conflict_markers_hint", "unmerged_hint", "duplicate_keys_hint", "import_copies_hint", "locks_hint", "crash_leftovers_hint", "conflict_copies_hint"):  # unmerged was JSON-only (AG49); the AG74 and AG78 hints were too (MN67)
             if mc.get(extra_key):
                 lines.append(f"  \033[33m{mc[extra_key]}\033[0m")
         emb = mc.get("embed_index") or {}
@@ -1883,8 +1906,9 @@ def render_text(data: dict) -> str:
 
     # Autonomous gate
     lines.append("\033[1mAutonomous gate\033[0m")
+    from atlas_plus._envnames import spell_text as _spell  # each setting in the user's spelling (AG139)
     for k, v in data.get("autonomous", {}).items():
-        lines.append(f"  {k}: {v}")
+        lines.append(f"  {_spell(k)}: {v}")
     lines.append("")
 
     # Tickets
@@ -1909,7 +1933,7 @@ def render_text(data: dict) -> str:
     if disp:
         lines.append("\033[1mTicket dispatcher\033[0m")
         enabled = disp.get("enabled", False)
-        state_str = "\033[32menabled\033[0m" if enabled else "\033[33moff (ATLAS_TICKET_DISPATCH=on to enable)\033[0m"
+        state_str = "\033[32menabled\033[0m" if enabled else _spell("\033[33moff (ATLAS_TICKET_DISPATCH=on to enable)\033[0m")
         lines.append(f"  State:      {state_str}")
         last_run = disp.get("last_run_at")
         if last_run:
@@ -1981,9 +2005,9 @@ def render_text(data: dict) -> str:
         if sh.get("gate"):
             gate = "on"
         elif _raw and _raw.lower() not in ("off", "0", "false", "no"):
-            gate = f"off: ATLAS_SESSION_AUTONOMOUS={(_raw if len(_raw) <= 60 else _raw[:60] + '...')!r} is not one of on/1/true"  # name the bad value (AG50), cut at 60 characters (MN43)
+            gate = _spell("off: ATLAS_SESSION_AUTONOMOUS=") + f"{(_raw if len(_raw) <= 60 else _raw[:60] + '...')!r} is not one of on/1/true"  # name the bad value (AG50), cut at 60 characters (MN43)
         else:
-            gate = "off in this shell (the hook needs --env ATLAS_SESSION_AUTONOMOUS=on on its command)"
+            gate = _spell("off in this shell (the hook needs --env ATLAS_SESSION_AUTONOMOUS=on on its command)")
         if not sh.get("reachable"):
             model_note = f"\033[33mno Ollama at {sh.get('url')}\033[0m"
         elif sh.get("model_pulled"):
@@ -2607,7 +2631,7 @@ def main() -> int:
             named = any("run " in b for b in bad)  # "no corpus yet: run sextant-init" already says it
             print(f"strict: FAIL ({', '.join(bad)})" + ("" if named else ". Next: " + (
                 _next_hint(data) or "the report above names the fix under each section "
-                                    "(docs/GETTING-STARTED.md, Troubleshooting).")))
+                                    f"({_doc('GETTING-STARTED.md')}, Troubleshooting).")))
             return 1
         print("strict: OK")
     if args.watch:

@@ -115,7 +115,8 @@ def memory_list_confirmed(since_days: int = 7, limit: int = 50) -> list[dict]:
     sorted newest confirmation first.  Useful for reviewing what an agent has verified
     and spotting any gaps in the confirmation coverage.
 
-    Returns list of {path, title, last_confirmed, confidence, source} dicts.
+    Returns list of {path, title, last_confirmed, confidence, source, confirmed_by} dicts: `source` is who
+    wrote the note, `confirmed_by` the `source` the last confirm was given (empty before AG140).
     """
     cutoff = date.today() - timedelta(days=max(1, since_days))
     limit = min(limit, 200)
@@ -155,6 +156,7 @@ def memory_list_confirmed(since_days: int = 7, limit: int = 50) -> list[dict]:
                 "last_confirmed": str(lc_date),
                 "confidence": fm.get("confidence", ""),
                 "source": fm.get("source", ""),
+                "confirmed_by": str(fm.get("confirmed_by", "") or ""),
             }
         )
 

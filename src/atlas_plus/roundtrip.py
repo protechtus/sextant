@@ -348,6 +348,29 @@ def _run_calls(rpc, args, fact: str, where: dict) -> bool:
     return ok
 
 
+def _scratch_state_for(extra: dict[str, str]) -> str | None:
+    """A throw-away state folder for `--skip-remember` when the real one does not exist yet (AG140): the flag
+    says "write nothing", yet the server it starts created the state folder (logs, an empty index) before
+    the check failed. An existing state folder is used as it is; ``None`` then."""
+    named = extra.get("ATLAS_STATE_DIR") or extra.get("SEXTANT_STATE_DIR")
+    saved = {k: os.environ.get(k) for k in extra}
+    try:
+        os.environ.update(extra)   # resolve the folder the CHILD will use (an --env root points elsewhere)
+        from atlas_plus import paths as _paths
+        target = Path(os.path.abspath(os.path.expanduser(named))) if named else _paths.state_dir()
+    except (SystemExit, Exception):  # noqa: BLE001 -- a bad value is the server's to report
+        return None
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    if target.exists():
+        return None
+    return tempfile.mkdtemp(prefix="sextant-verify-state-")
+
+
 def _timeout_seconds() -> int:
     raw = os.environ.get("ATLAS_VERIFY_TIMEOUT", "").strip()
     try:
@@ -402,7 +425,10 @@ def _say_next(rc: int, argv: list[str]) -> int:
     from atlas_plus import paths as _paths
 
     # Only this machine's own default server reads this corpus: --url, --command or an --env root point elsewhere.
-    local = not any(a.split("=")[0] in ("--url", "--command") or "ATLAS_MEMORY_ROOT=" in a for a in argv)
+    # either spelling, and the workspace root too: `--env SEXTANT_MEMORY_ROOT=...` was told "no corpus yet at
+    # ~/.memory", a folder the server never read (AG139)
+    _roots = ("ATLAS_MEMORY_ROOT=", "SEXTANT_MEMORY_ROOT=", "ATLAS_WORKSPACE_ROOT=", "SEXTANT_WORKSPACE_ROOT=")
+    local = not any(a.split("=")[0] in ("--url", "--command") or any(r in a for r in _roots) for a in argv)
     if local and not _paths.memory_root().is_dir():
         step = (f"no corpus yet at {_paths.memory_root()}: run {_next_step.command('init')}, "
                 f"then {_next_step.command('verify')} again.{_next_step.corpus_elsewhere()}")
@@ -485,6 +511,10 @@ def _main_lines(argv: list[str]) -> int:
         k, v = item.split("=", 1)
         extra[k] = v
     env.update(extra)
+    scratch_state = _scratch_state_for(extra) if args.skip_remember else None
+    if scratch_state:
+        env.pop("SEXTANT_STATE_DIR", None)
+        env["ATLAS_STATE_DIR"] = scratch_state
     if extra and _is_wsl_launcher(cmd[0]):
         env["WSLENV"] = _wslenv_with(env.get("WSLENV", ""), list(extra))
 
@@ -507,6 +537,9 @@ def _main_lines(argv: list[str]) -> int:
                                 env=env)
     except OSError as exc:
         _discard_log()
+        if scratch_state:
+            import shutil
+            shutil.rmtree(scratch_state, ignore_errors=True)
         _emit({"step": "start", "error": f"could not start {cmd[0]!r}: {exc}", "command": cmd,
                           "hint": "an interpreter path with spaces goes in --python, or inside double quotes "
                                   "within --command; single quotes do not group on Windows"})
@@ -598,6 +631,9 @@ def _main_lines(argv: list[str]) -> int:
         except OSError:
             pass
         _discard_log()
+        if scratch_state:
+            import shutil
+            shutil.rmtree(scratch_state, ignore_errors=True)
 
     print("ROUND-TRIP: " + ("OK" if ok else "FAILED"))
     return 0 if ok else 1
