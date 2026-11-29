@@ -20,13 +20,14 @@ from atlas_plus.autonomous import require_autonomous_writes
 from ..config import MEMORY_ROOT
 from ..routing import _scrub_controls, append_fact, confirm_fact, resolve_target
 from ..versioning import version_before_write
+from atlas_plus._readahead import read_note_text
 
 log = logging.getLogger("atlas.mcp.remember")
 
 
 def _has_conflict_markers(path: Path) -> bool:
     try:
-        head = path.read_text(encoding="utf-8", errors="replace")
+        head = read_note_text(path, "utf-8-sig")
     except OSError:
         return False
     from ..routing import has_conflict_markers
@@ -268,7 +269,7 @@ def _same_file_repeat(fact: str, written_to: Path) -> Optional[dict]:
         needle = " ".join(fact.split()).lower()  # case-insensitive (MN53)
         if len(needle) < 8:
             return None
-        lines = written_to.read_text(encoding="utf-8", errors="replace").splitlines()
+        lines = read_note_text(written_to, "utf-8-sig").splitlines()
         hits = sum(1 for ln in lines if needle in " ".join(ln.split()).lower())
         if hits >= 2:
             try:
@@ -291,7 +292,7 @@ def _already_in_note(fact: str, target: Path) -> bool:
         needle = _scrub_controls(fact or "").strip()
         if not needle or not target.exists():
             return False
-        raw = target.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+        raw = read_note_text(target, "utf-8-sig").replace("\r\n", "\n")
         return re.search(r"(?:^|\n)" + re.escape(needle) + r"[ \t]+<!--\s*source:", raw) is not None
     except Exception:  # noqa: BLE001
         return False
@@ -474,7 +475,7 @@ def memory_confirm(path: str, source: str = "agent", interactive: bool = False) 
         return {"ok": False, "path": path, "confirmed": None, "error": "invalid path"}
     try:
         from ..routing import has_conflict_markers as _hcm
-        if target.exists() and _hcm(target.read_text(encoding="utf-8", errors="replace")):
+        if target.exists() and _hcm(read_note_text(target, "utf-8-sig")):
             return {"ok": False, "path": path, "confirmed": None, "error": f"{path} holds git conflict markers (<<<<<<< / >>>>>>>): resolve the merge first"}  # the sibling of remember's refusal (AG47)
     except OSError:
         pass

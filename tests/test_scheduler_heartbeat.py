@@ -329,3 +329,137 @@ class TestCatchupHeartbeatCanonical:
         # Both stale -> still caught up as before.
         plan = catchup_plan({"weekly-digest": "2026-09-06T09:00:00+00:00"}, now)
         assert "weekly-digest" in plan
+
+
+# ---------------------------------------------------------------------------
+# ATL-078: the ledger follows the work a job queued, not only the enqueue
+# ---------------------------------------------------------------------------
+# Until 2026-11-28 a job that queued a worker task was recorded "ok" the moment the
+# task existed. When the worker later failed it, or it ran past its timeout, nothing
+# wrote back, so Helm showed a healthy lane for work that never finished.
+
+import asyncio  # noqa: E402
+import sqlite3  # noqa: E402
+import sys  # noqa: E402
+
+from atlas_plus.brain import executors  # noqa: E402
+from atlas_plus.brain import worker  # noqa: E402
+
+
+def _fire(job_id, func, exception=None):
+    """Run a scheduler job the way the live scheduler does: wrapped, then the listener."""
+    asyncio.run(scheduler._tracked(job_id, func)())
+    scheduler._job_event_listener(_Event(job_id, exception=exception))
+
+
+def _ledger(job_id):
+    return {r["job_id"]: r for r in task_store.list_job_runs()}[job_id]
+
+
+def _health(job_id):
+    summary = maintenance.summarize_maintenance(task_store.list_job_runs())
+    return next(j for j in summary["jobs"] if j["job_id"] == job_id)
+
+
+def test_job_that_runs_past_its_timeout_is_unhealthy(monkeypatch, tmp_path):
+    """The reported bug, end to end: a weekly lane's task really runs past its time limit."""
+    real_run = executors._bounded_text_run
+
+    def slow_run(cmd, timeout, **kwargs):
+        # The real bounded runner against a real child that outlives a short limit.
+        return real_run([sys.executable, "-c", "import time; time.sleep(30)"], timeout=1, **kwargs)
+
+    monkeypatch.setattr(executors, "_bounded_text_run", slow_run)
+
+    _fire("convergence-report", scheduler._convergence_report)
+    assert _ledger("convergence-report")["outcome"] == "queued"
+    assert _health("convergence-report")["status"] == "ok"  # just queued: nothing wrong yet
+
+    try:
+        ran = worker.run_once(artifact_root=tmp_path)
+    except Exception:  # a runner that raises on timeout must still leave the task failed
+        ran = 1
+    assert ran == 1
+
+    row = _ledger("convergence-report")
+    assert row["outcome"] == "error"
+    assert row["error"]
+    assert _health("convergence-report")["status"] == "error"
+
+
+def test_job_whose_task_finishes_is_ok(monkeypatch, tmp_path):
+    monkeypatch.setitem(
+        executors._EXECUTORS, "convergence_report",
+        lambda ctx: executors.ExecutionResult(status="done", text="fine"),
+    )
+    _fire("convergence-report", scheduler._convergence_report)
+    assert worker.run_once(artifact_root=tmp_path) == 1
+    assert _ledger("convergence-report")["outcome"] == "ok"
+    assert _health("convergence-report")["status"] == "ok"
+
+
+def test_job_whose_task_fails_is_an_error(monkeypatch, tmp_path):
+    monkeypatch.setitem(
+        executors._EXECUTORS, "dream",
+        lambda ctx: executors.ExecutionResult(status="failed", text="dream: no model answered"),
+    )
+    _fire("dream", scheduler._dream_nightly)
+    assert worker.run_once(artifact_root=tmp_path) == 1
+    row = _ledger("dream")
+    assert row["outcome"] == "error"
+    assert "no model answered" in row["error"]
+
+
+def test_task_reaped_for_no_heartbeat_marks_the_job_failed():
+    """A worker that died mid-task: zombie cleanup fails the task, and the lane with it."""
+    _fire("reflexion-loop", scheduler._reflexion_weekly)
+    task = task_store.claim_next_task("worker-that-died")
+    assert task is not None
+    with sqlite3.connect(str(task_store._DB_PATH)) as conn:
+        conn.execute(
+            "UPDATE brain_tasks SET heartbeat_at='2020-01-01T00:00:00+00:00', "
+            "attempts=max_attempts WHERE task_id=?", (task.task_id,))
+    assert task_store.cleanup_zombie_tasks() == 1
+    row = _ledger("reflexion-loop")
+    assert row["outcome"] == "error"
+    assert "timed out" in row["error"].lower()
+
+
+def test_slow_task_from_an_earlier_run_does_not_overwrite_a_newer_run():
+    _fire("dream", scheduler._dream_nightly)
+    old_task = task_store.claim_next_task("w1")
+    # A newer run of the same job that queued nothing and finished clean.
+    task_store.record_job_run("dream", "ok", run_started_at="2099-01-01T00:00:00+00:00")
+    assert task_store.mark_failed(old_task.task_id, "late failure") is True
+    assert _ledger("dream")["outcome"] == "ok"
+
+
+def test_job_that_raised_stays_an_error_even_when_its_task_finishes(tmp_path, monkeypatch):
+    monkeypatch.setitem(
+        executors._EXECUTORS, "dream",
+        lambda ctx: executors.ExecutionResult(status="done", text="fine"),
+    )
+    _fire("dream", scheduler._dream_nightly, exception=RuntimeError("job blew up after queueing"))
+    assert worker.run_once(artifact_root=tmp_path) == 1
+    row = _ledger("dream")
+    assert row["outcome"] == "error"
+    assert "blew up" in row["error"]
+
+
+def test_tasks_created_outside_a_scheduler_job_touch_no_ledger_row():
+    task = task_store.create_task("something a person asked for")
+    task_store.mark_failed(task.task_id, "nope")
+    assert task_store.list_job_runs() == []
+
+
+def test_queued_and_blocked_outcomes_in_the_health_summary():
+    runs = [
+        _run("dream", 1, outcome="queued"),             # just queued -> ok
+        _run("curation", 9, outcome="queued"),          # queued 9h ago, never finished -> stale
+        _run("suggest-facts", 1, outcome="blocked", error="needs a person"),
+    ]
+    summary = maintenance.summarize_maintenance(runs, now=_NOW)
+    assert _status_of(summary, "dream") == "ok"
+    assert _status_of(summary, "curation") == "stale"
+    assert _status_of(summary, "suggest-facts") == "error"
+    assert summary["overall"] == "error"

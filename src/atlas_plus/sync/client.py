@@ -60,8 +60,9 @@ def hub_gone_line(why: str, not_transferred: int, unknown: int, done: int) -> st
     if unknown:
         parts.append(f"{unknown} unknown (the hub did not confirm: run `{c} plan`)")
     parts.append(f"{not_transferred} not transferred")
-    return (f"{why}: sync stopped, {', '.join(parts)}. Start the hub (`{c} serve` on the hub) and run "
-            f"`{c} sync` again: it resumes")
+    # A dropped or slow network reads exactly like a stopped hub from here (MN99 F2): name both.
+    return (f"{why}: sync stopped, {', '.join(parts)}. Check that the hub is running (`{c} serve` on the hub) "
+            f"and that this machine can reach it, then run `{c} sync` again: it resumes")
 
 
 
@@ -307,6 +308,7 @@ class SyncClient:
         # the token and never the digest the hub stores.
         self._credential = _hashlib.sha256(b"sextant-sync-base:" + token.encode("utf-8")).hexdigest()[:16] if token else ""
         self._answered = False  # the hub answered at least one request in this run (MN92 F3)
+        self._timeout: float | None = None  # seconds per read/write, named in a timeout message (MN99 F5)
         if http_client is not None:
             # Injected client (e.g. starlette TestClient) already knows its
             # base URL/transport; we only attach the credential.
@@ -330,6 +332,7 @@ class SyncClient:
                     transport=transport,
                     timeout=timeout,
                 )
+                self._timeout = timeout
             except (OSError, ValueError) as exc:  # ssl.SSLError is an OSError: httpx loads SSL_CERT_FILE here (MN47: a traceback for a missing or garbage file)
                 import os as _os
                 _cf = _os.environ.get("SSL_CERT_FILE") or ""  # httpx reads SSL_CERT_FILE only (AG60)
@@ -384,6 +387,8 @@ class SyncClient:
                 exc, (httpx.NetworkError, httpx.TimeoutException, httpx.RemoteProtocolError)):
             # This hub answered plain HTTP earlier in the run: a refused, reset or timed-out request now
             # means it went away, not a TLS proxy (it printed the TLS hint once per file, MN92 F3).
+            if isinstance(exc, httpx.TimeoutException):
+                return SyncHubGoneError(self._timeout_why(exc))  # a slow link is not a stopped hub (MN99 F5)
             return SyncHubGoneError(f"{self._hub_label()} stopped answering ({type(exc).__name__})")
         if "WRONG_VERSION_NUMBER" in _s or "record layer failure" in _s:
             return SyncClientError(
@@ -415,8 +420,14 @@ class SyncClient:
                 f"and is ATLAS_SYNC_HUB / --hub the right address?"
             )
         if isinstance(exc, httpx.TimeoutException):
-            return SyncClientError(f"{verb} {path}: the hub did not answer in time")
+            return SyncClientError(f"{verb} {path}: {self._timeout_why(exc)}")
         return SyncClientError(f"{verb} {path}: {exc}")
+
+    def _timeout_why(self, exc: Exception) -> str:
+        """A timeout says what ran out and which setting raises it (MN99 F5: it read 'stopped answering')."""
+        _lim = f"within {self._timeout:g} s " if self._timeout else ""
+        return (f"{self._hub_label()} did not answer {_lim}({type(exc).__name__}): a slow link or a busy hub; "
+                "ATLAS_SYNC_TIMEOUT sets the limit in seconds")
 
     def _get(self, path: str, **kwargs) -> httpx.Response:
         try:

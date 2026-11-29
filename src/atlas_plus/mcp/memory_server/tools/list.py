@@ -11,6 +11,7 @@ from atlas_plus._yaml import load_mapping as _load_mapping
 from atlas_plus.curation.scan import is_excluded_mirror
 
 from ..config import EXCLUDED_DIRS, LIST_CACHE_TTL, MEMORY_ROOT, safe_resolve_within
+from atlas_plus._readahead import read_note_text
 
 
 def _excluded(rel_parts: tuple) -> bool:
@@ -86,7 +87,7 @@ def memory_list(prefix: str = "", limit: int = 50) -> list[dict]:
 
         rel = str(p.relative_to(base)).replace("\\", "/")
         try:
-            fm = _parse_frontmatter(p.read_text(encoding="utf-8", errors="replace"))
+            fm = _parse_frontmatter(read_note_text(p, "utf-8-sig"))
         except OSError:
             fm = {}
 
@@ -132,7 +133,7 @@ def memory_list_confirmed(since_days: int = 7, limit: int = 50) -> list[dict]:
             continue
 
         try:
-            fm = _parse_frontmatter(p.read_text(encoding="utf-8", errors="replace"))
+            fm = _parse_frontmatter(read_note_text(p, "utf-8-sig"))
         except OSError:
             continue
 

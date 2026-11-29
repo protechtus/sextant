@@ -59,6 +59,17 @@ def _active_task_exists(session_id: str) -> bool:
         return False
 
 
+def _with_project_rules(instruction: str, project_name: str) -> str:
+    """Put the project's registry rules ahead of ``instruction``; unchanged when there are none."""
+    try:
+        from atlas_plus import project_registry
+        project = project_registry.find_project(project_name or "")
+        preamble = project_registry.rules_preamble(project) if project else ""
+    except Exception:  # noqa: BLE001 - the ticket still goes out, as it did before
+        return instruction
+    return f"{preamble}\n\n{instruction}" if preamble else instruction
+
+
 def dispatch_ticket(ticket) -> Optional[object]:
     """Create a Brain task for a single dispatchable todo ticket.
 
@@ -94,6 +105,11 @@ def dispatch_ticket(ticket) -> Optional[object]:
     instruction = ticket.title.strip()
     if ticket.body and ticket.body.strip():
         instruction += f"\n\n{ticket.body.strip()}"
+
+    # ATL-077: a worker used to get the ticket text and nothing about the project it was about
+    # to work in. When the project registry has a record for the ticket's project, its hard
+    # rules and roadmap path go first, so the rules are read before the work.
+    instruction = _with_project_rules(instruction, getattr(ticket, "project", ""))
 
     agent = _AGENT_MAP.get(ticket.assignee)
     priority = _PRIORITY_MAP.get(str(ticket.priority).lower(), 5)

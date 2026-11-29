@@ -20,6 +20,7 @@ import yaml
 from atlas_plus import paths as atlas_paths
 from atlas_plus.mcp.memory_server.routing import _atomic_write_text, _write_lock
 from atlas_plus.mcp.memory_server.versioning import version_before_write
+from atlas_plus._readahead import read_note_text
 
 
 def _search_dirty() -> None:
@@ -184,7 +185,7 @@ def propagate_anti_rejection(
                 continue
 
         try:
-            raw = md_file.read_text(encoding="utf-8", errors="replace")
+            raw = read_note_text(md_file, "utf-8-sig")
         except OSError:
             continue
 
@@ -208,7 +209,7 @@ def propagate_anti_rejection(
         # copy first, through the atomic writer (audit 2026-11-09, row 6).
         try:
             with _write_lock(md_file):
-                current = md_file.read_text(encoding="utf-8", errors="replace")
+                current = read_note_text(md_file, "utf-8-sig")
                 updated = _flag_frontmatter(current, anti_scope, reject_pattern)
                 if updated is not None:
                     version_before_write(md_file, root=root)
@@ -294,7 +295,7 @@ def anti_remember(
     try:
         with _write_lock(target):
             if target.exists():
-                existing = target.read_text(encoding="utf-8", errors="replace")
+                existing = read_note_text(target, "utf-8-sig")
                 # Check for duplicate
                 if reject_pattern.strip().lower() in existing.lower():
                     already_recorded = True
@@ -366,7 +367,7 @@ def list_anti(applies_to: str = "", project: str = "") -> list[dict]:
         return []
     results = []
     for md_file in sorted(ANTI_ROOT.glob("*.md")):
-        text = md_file.read_text(encoding="utf-8", errors="replace")
+        text = read_note_text(md_file, "utf-8-sig")
         # Each entry is a YAML block delimited by ---
         blocks = [b.strip() for b in text.split("---") if b.strip()]
         for block in blocks:

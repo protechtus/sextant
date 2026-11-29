@@ -417,6 +417,13 @@ def _brain_notes() -> str:
         dreams = sorted(STATE_DIR.glob("_dream-*.md")) or sorted((MEMORY_ROOT / "sessions").glob("_dream-*.md"))
         if dreams:
             out.append(f"Latest dream: {dreams[-1].name}")
+            # ATL-077: the dream ends with questions for the next session, and only its file
+            # name was shown here. Its first questions follow, as a note, when it has any.
+            from atlas_plus.hooks.prime import _latest_dream_questions
+            questions = [ln.strip() for ln in _latest_dream_questions(MEMORY_ROOT).splitlines() if ln.strip()][:3]
+            if questions:
+                out.append("Questions the dream left open:")
+                out += ["  " + _ol(q)[:200] for q in questions]
     except Exception:
         pass
     return "\n".join(out)

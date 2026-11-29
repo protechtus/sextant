@@ -24,6 +24,7 @@ from typing import Callable, Optional
 import yaml
 
 from .config import MEMORY_ROOT
+from atlas_plus._readahead import read_note_text
 
 log = _logging.getLogger(__name__)
 from atlas_plus.autonomous import require_autonomous_writes
@@ -1070,7 +1071,7 @@ def confirm_fact(target: Path, source: str = "agent") -> bool:
         return False
     date_str = date.today().isoformat()
     with _write_lock(target):
-        raw = target.read_text(encoding="utf-8", errors="replace")
+        raw = read_note_text(target, "utf-8-sig")
         raw = _update_frontmatter_field(raw, "updated", date_str)
         raw = _update_frontmatter_field(raw, "last_confirmed", date_str)
         if "decisions" in target.parts:
@@ -1177,7 +1178,7 @@ def downgrade_stale_confirmations(
             # (Codex audit item 9: this was an unlocked plain write_text).
             try:
                 with _write_lock(md_file):
-                    fresh = md_file.read_text(encoding="utf-8", errors="replace")
+                    fresh = read_note_text(md_file, "utf-8-sig")
                     updated = _update_frontmatter_field(fresh, "confidence", "low")
                     _atomic_write_text(md_file, updated)
             except OSError:
@@ -1200,7 +1201,7 @@ def mark_contradiction(path_a: str, path_b: str) -> tuple[bool, bool]:
             continue
         try:
             with _write_lock(target):
-                raw = target.read_text(encoding="utf-8", errors="replace")
+                raw = read_note_text(target, "utf-8-sig")
                 raw = _append_to_frontmatter_list(raw, "contradictions", other_rel)
                 _atomic_write_text(target, raw)
             if this_rel == path_a:

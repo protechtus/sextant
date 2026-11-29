@@ -59,7 +59,9 @@ warning is expected there; anywhere else, put the hub behind a TLS proxy and use
 If the hub stops answering in the middle of a `sync` (it was stopped, or the network dropped), the
 client stops at the first failed request, prints one line with what was transferred, what is unknown
 (sent but not confirmed: `sextant-sync plan` shows where each file stands) and what was not
-transferred, and exits 1. Start the hub again and run `sextant-sync sync`: it resumes.
+transferred, and exits 1. Check that the hub is running and that this machine can reach it, then
+run `sextant-sync sync` again: it resumes. On a slow link a request may take long; the client gives
+up only when a single read or write waits `ATLAS_SYNC_TIMEOUT` seconds (default 120), and says so.
 
 If you ran `sextant-init` on the device, its template `identity/user.md`
 differs from the hub's real one, so the very first sync reports a

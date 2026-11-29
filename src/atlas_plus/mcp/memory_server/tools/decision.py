@@ -17,6 +17,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from atlas_plus.autonomous import require_autonomous_writes
+from atlas_plus._readahead import read_note_text
 
 
 def _search_dirty() -> None:
@@ -182,7 +183,7 @@ def list_decisions(project: str = "") -> list[dict]:
     results = []
     for f in sorted(decisions_dir.glob("*.md")):
         try:
-            raw = f.read_text(encoding="utf-8", errors="replace")
+            raw = read_note_text(f, "utf-8-sig")
             fm: dict = {}
             if raw.startswith("---"):
                 end = raw.find("\n---", 3)

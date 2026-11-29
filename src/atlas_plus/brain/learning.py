@@ -45,6 +45,9 @@ _ENTRY_RE = re.compile(r"^## (\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?\s+-{1,2}\
 _SUMMARY_CHARS = 400
 _MAX_ENTRIES_PER_SOURCE = 40
 _MAX_REPOS = 25
+# With a registry the list is deliberate, not a folder scan, so the bound is only a guard
+# against a runaway file: one bounded `git log` per repository (ATL-077).
+_MAX_REPOS_REGISTRY = 120
 _MAX_COMMITS_PER_REPO = 15
 _GIT_TIMEOUT = 8
 _DIGEST_BLOCK_CHARS = 6000
@@ -148,6 +151,23 @@ def _git_repos(workspace_root: Path, memory_root: Path) -> list[Path]:
     for cand in (workspace_root, memory_root):
         if (cand / ".git").exists():
             roots.append(cand)
+    # ATL-077: with a project registry, the digest covers every registered project that is a
+    # repository, wherever it lives in the workspace, most recently active first. Until
+    # 2026-11-28 only <workspace>/projects was listed, alphabetically, and the first 25 kept,
+    # so work in a repository outside that folder or late in the alphabet never showed.
+    try:
+        from atlas_plus import project_registry
+        registered = project_registry.load_projects(workspace_root=workspace_root)
+    except Exception:  # noqa: BLE001 - a broken registry must not cost the digest its commits
+        registered = []
+    if registered:
+        seen = {str(r.resolve()).lower() for r in roots}
+        for project in sorted(registered, key=lambda p: p.last_activity, reverse=True):
+            key = str(project.root.resolve()).lower()
+            if key not in seen and (project.root / ".git").exists():
+                seen.add(key)
+                roots.append(project.root)
+        return roots[:_MAX_REPOS_REGISTRY]
     projects = workspace_root / "projects"
     if projects.is_dir():
         for p in sorted(projects.iterdir()):

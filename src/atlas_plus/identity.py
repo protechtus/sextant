@@ -23,6 +23,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from typing import Optional
+from atlas_plus._readahead import read_note_text
 
 DEFAULT_IDENTITY_RELPATH = Path("identity") / "user.md"
 
@@ -34,7 +35,7 @@ _PRIORITY_RANK = {"critical": 0, "high": 1, "normal": 2, "low": 3}
 def _frontmatter_value(path: Path, key: str) -> Optional[str]:
     """Extract a top-level scalar value from a file's YAML frontmatter, if any."""
     try:
-        text = path.read_text(encoding="utf-8-sig", errors="replace")   # a BOM hid the title (MN14)
+        text = read_note_text(path, "utf-8-sig")   # a BOM hid the title (MN14)
     except OSError:
         return None
     if not text.startswith("---"):

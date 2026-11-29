@@ -19,6 +19,10 @@ Scheduled jobs (UTC):
   04:05  memory-trends     -- snapshot total_files/confirmed_pct/tagged_pct to .atlas/memory-trends.jsonl (in-process)
   04:10  research-quality  -- inject quality_score into unscored .atlas/reports/ files (in-process)
   04:15  suggest-tags      -- auto-apply tags to untagged .memory/ files (in-process)
+  04:30  dream             -- nightly synthesis over the memory corpus (worker task)
+  Sunday 04:20 reverify          -- weekly re-verification of memory files
+  Sunday 04:35 reflexion-loop    -- weekly reflexion over the last 7 days of facts (worker task)
+  23:30  auto-session-log  -- write the session log for the day (in-process)
   04:40  embed-index       -- refresh the semantic embedding index (in-process, needs Ollama)
   Monday 09:00 weekly-digest   -- ntfy push with weekly Atlas stats summary (in-process)
   11:00  session-digest    -- deterministic digest of the previous local day (sessions, commits, Brain
@@ -90,12 +94,42 @@ def _job_event_listener(event) -> None:
         job_id = event.job_id
         if isinstance(job_id, str) and job_id.endswith("-catchup"):
             job_id = job_id[: -len("-catchup")]
+        started = _RUN_STARTED.pop(job_id, None)
         if event.exception:
             task_store.record_job_run(job_id, "error", error=str(event.exception))
+        elif started:
+            # ATL-078: a job that only queues work has not succeeded yet. Handing the run's
+            # start to the ledger lets it follow the queued task to its real outcome.
+            task_store.record_job_run(job_id, "ok", run_started_at=started)
         else:
             task_store.record_job_run(job_id, "ok")
     except Exception:  # pragma: no cover - defensive bookkeeping guard
         log.debug("Failed to record heartbeat for job %r", event.job_id, exc_info=True)
+
+
+# job_id -> when its current run began (ATL-078). Written by _tracked, consumed by the listener.
+_RUN_STARTED: dict[str, str] = {}
+
+
+def _tracked(job_id: str, func):
+    """Wrap a job function so the tasks it creates carry ``job_id`` (ATL-078).
+
+    Until 2026-11-28 the ledger recorded "ok" when a job had queued its task and never heard
+    what the worker did with it: a lane that timed out every week looked healthy. Inside the
+    wrapper every create_task call is stamped with the job, and the run's start time is kept
+    so the listener can tell the ledger which tasks belong to this run.
+    """
+    import functools
+
+    @functools.wraps(func)
+    async def _run(*args, **kwargs):
+        from . import tasks as task_store
+
+        _RUN_STARTED[job_id] = task_store._now()
+        with task_store.job_origin(job_id):
+            return await func(*args, **kwargs)
+
+    return _run
 
 
 async def _dispatch(instruction: str, session_id: str) -> None:
@@ -1019,7 +1053,7 @@ def _schedule_catchup(scheduler, job_funcs: dict[str, object]) -> list[str]:
         run_at = now + timedelta(seconds=_CATCHUP_STAGGER_SECONDS * (i + 1))
         try:
             scheduler.add_job(
-                func, "date", run_date=run_at,
+                _tracked(job_id, func), "date", run_date=run_at,
                 id=f"{job_id}-catchup", replace_existing=True,
                 misfire_grace_time=3600,
             )
@@ -1055,33 +1089,39 @@ def start_scheduler() -> AsyncIOScheduler:
         return _scheduler
 
     _scheduler = AsyncIOScheduler(timezone="UTC")
-    _scheduler.add_job(_db_backup_daily,  "cron", hour=2, minute=0,  id="db-backup")
-    _scheduler.add_job(_temporal_build, "cron", hour=3, minute=5,  id="temporal-build")
-    _scheduler.add_job(_suggest_facts,  "cron", hour=3, minute=10, id="suggest-facts")
-    _scheduler.add_job(_curation,       "cron", hour=3, minute=15, id="curation")
-    _scheduler.add_job(_patterns_rebuild,    "cron", hour=3, minute=25,                    id="patterns-rebuild")
-    _scheduler.add_job(_gaps_report,          "cron", day_of_week="sun", hour=3, minute=30, id="gaps-report")
-    _scheduler.add_job(_convergence_report,   "cron", day_of_week="sun", hour=3, minute=35, id="convergence-report")
-    _scheduler.add_job(_unconfirmed_decay_weekly, "cron", day_of_week="sun", hour=3, minute=40, id="unconfirmed-decay")
-    _scheduler.add_job(_decay_report,             "cron", day_of_week="sun", hour=3, minute=45, id="decay-report")
-    _scheduler.add_job(_reverify_weekly,          "cron", day_of_week="sun", hour=4, minute=20, id="reverify")
-    _scheduler.add_job(_memory_agent_weekly,      "cron", day_of_week="sun", hour=3, minute=50, id="memory-agent")
-    _scheduler.add_job(_claude_supervisor_weekly, "cron", day_of_week="mon", hour=4, minute=0,  id="claude-supervisor")
-    _scheduler.add_job(_narrative_weekly,    "cron", day_of_week="sun", hour=3, minute=55, id="narrative-weekly")
-    _scheduler.add_job(_dream_nightly,       "cron", hour=4, minute=30,                    id="dream")
-    _scheduler.add_job(_reflexion_weekly,    "cron", day_of_week="sun", hour=4, minute=35, id="reflexion-loop")
+
+    def _add_tracked(func, *args, id: str, **kwargs):
+        # Maintenance lanes: the ledger follows the work each run queues (ATL-078). The
+        # operational jobs below stay bare: their tasks are other people's work.
+        return _scheduler.add_job(_tracked(id, func), *args, id=id, **kwargs)
+
+    _add_tracked(_db_backup_daily,  "cron", hour=2, minute=0,  id="db-backup")
+    _add_tracked(_temporal_build, "cron", hour=3, minute=5,  id="temporal-build")
+    _add_tracked(_suggest_facts,  "cron", hour=3, minute=10, id="suggest-facts")
+    _add_tracked(_curation,       "cron", hour=3, minute=15, id="curation")
+    _add_tracked(_patterns_rebuild,    "cron", hour=3, minute=25,                    id="patterns-rebuild")
+    _add_tracked(_gaps_report,          "cron", day_of_week="sun", hour=3, minute=30, id="gaps-report")
+    _add_tracked(_convergence_report,   "cron", day_of_week="sun", hour=3, minute=35, id="convergence-report")
+    _add_tracked(_unconfirmed_decay_weekly, "cron", day_of_week="sun", hour=3, minute=40, id="unconfirmed-decay")
+    _add_tracked(_decay_report,             "cron", day_of_week="sun", hour=3, minute=45, id="decay-report")
+    _add_tracked(_reverify_weekly,          "cron", day_of_week="sun", hour=4, minute=20, id="reverify")
+    _add_tracked(_memory_agent_weekly,      "cron", day_of_week="sun", hour=3, minute=50, id="memory-agent")
+    _add_tracked(_claude_supervisor_weekly, "cron", day_of_week="mon", hour=4, minute=0,  id="claude-supervisor")
+    _add_tracked(_narrative_weekly,    "cron", day_of_week="sun", hour=3, minute=55, id="narrative-weekly")
+    _add_tracked(_dream_nightly,       "cron", hour=4, minute=30,                    id="dream")
+    _add_tracked(_reflexion_weekly,    "cron", day_of_week="sun", hour=4, minute=35, id="reflexion-loop")
     # DISABLED 2026-05-19 -- manual invocation preferred for now
     # _scheduler.add_job(_research_api_batch_1, "cron", hour=5, minute=0,                    id="research-api-batch-1")
     # _scheduler.add_job(_research_api_batch_2, "cron", hour=9, minute=0,                    id="research-api-batch-2")
-    _scheduler.add_job(_memory_trends_daily,    "cron", hour=4, minute=5,  id="memory-trends")
-    _scheduler.add_job(_embed_index_nightly,    "cron", hour=4, minute=40, id="embed-index")
-    _scheduler.add_job(_research_quality_daily, "cron", hour=4, minute=10, id="research-quality")
-    _scheduler.add_job(_suggest_tags_daily,     "cron", hour=4, minute=15, id="suggest-tags")
-    _scheduler.add_job(_weekly_digest_push,     "cron", day_of_week="mon", hour=9, minute=0, id="weekly-digest")
-    _scheduler.add_job(_auto_session_log,        "cron", hour=23, minute=30,                   id="auto-session-log")
-    _scheduler.add_job(_session_digest,          "cron", hour=11, minute=0,                    id="session-digest")
-    _scheduler.add_job(_ticket_sync,             "cron", hour=11, minute=10,                   id="ticket-sync")
-    _scheduler.add_job(_ticket_health,           "cron", day_of_week="mon", hour=5, minute=0,  id="ticket-health")
+    _add_tracked(_memory_trends_daily,    "cron", hour=4, minute=5,  id="memory-trends")
+    _add_tracked(_embed_index_nightly,    "cron", hour=4, minute=40, id="embed-index")
+    _add_tracked(_research_quality_daily, "cron", hour=4, minute=10, id="research-quality")
+    _add_tracked(_suggest_tags_daily,     "cron", hour=4, minute=15, id="suggest-tags")
+    _add_tracked(_weekly_digest_push,     "cron", day_of_week="mon", hour=9, minute=0, id="weekly-digest")
+    _add_tracked(_auto_session_log,        "cron", hour=23, minute=30,                   id="auto-session-log")
+    _add_tracked(_session_digest,          "cron", hour=11, minute=0,                    id="session-digest")
+    _add_tracked(_ticket_sync,             "cron", hour=11, minute=10,                   id="ticket-sync")
+    _add_tracked(_ticket_health,           "cron", day_of_week="mon", hour=5, minute=0,  id="ticket-health")
     # Switch-gated lanes (ATL-073): a lane nobody turned on is not registered, so the ledger and
     # the maintenance panel show only jobs that can do something.
     if _ticket_dispatch_registered():

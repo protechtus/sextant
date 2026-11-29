@@ -33,6 +33,10 @@ try:  # optional SIEM panel; the integration module is a private extension
     from atlas_plus.web import watchtower
 except ImportError:  # pragma: no cover - public build
     watchtower = None  # type: ignore[assignment]
+try:  # optional project registry pane; the module is a private extension
+    from atlas_plus.web import projects_pane
+except ImportError:  # pragma: no cover - public build
+    projects_pane = None  # type: ignore[assignment]
 
 
 from atlas_plus._yaml import fast_safe_load as _fast_yaml_load
@@ -822,6 +826,36 @@ async def watchtower_panel(
     except watchtower.WatchtowerError as exc:
         return HTMLResponse(watchtower.render_error_html(str(exc)))
     return HTMLResponse(watchtower.render_panel_html(state))
+
+
+# ---------------------------------------------------------------------------
+# Projects -- optional project registry pane (seam: the keeper owns the state file, the web UI renders)
+# ---------------------------------------------------------------------------
+
+@app.get("/api/keeper/projects.html", response_class=HTMLResponse)
+async def keeper_projects_panel(request: Request):
+    """GET /api/keeper/projects.html -- HTMX fragment: every project, its state and what needs attention."""
+    _check_auth(request)
+    if projects_pane is None:
+        return HTMLResponse('<div class="text-slate-500 text-xs">Project registry pane not installed.</div>')
+    try:
+        state = await asyncio.to_thread(projects_pane.load_state)
+    except projects_pane.PaneError:
+        return HTMLResponse(projects_pane.render_error_html())
+    return HTMLResponse(projects_pane.render_panel_html(state))
+
+
+@app.get("/api/keeper/project.html", response_class=HTMLResponse)
+async def keeper_project_detail(request: Request, slug: str = ""):
+    """GET /api/keeper/project.html?slug= -- HTMX fragment: one project's card (rules, live facts, pitch)."""
+    _check_auth(request)
+    if projects_pane is None:
+        return HTMLResponse('<div class="text-slate-500 text-xs">Project registry pane not installed.</div>')
+    try:
+        state = await asyncio.to_thread(projects_pane.load_state)
+    except projects_pane.PaneError:
+        return HTMLResponse(projects_pane.render_error_html())
+    return HTMLResponse(projects_pane.render_detail_html(state, slug))
 
 
 # ---------------------------------------------------------------------------
@@ -5547,6 +5581,7 @@ window.addEventListener("DOMContentLoaded",function(){{var miss=[];if(typeof htm
 <!-- Tabs -->
 <div id="tabbar" role="tablist" aria-label="Sections" class="flex gap-1 px-3 pt-1.5 border-b border-slate-700 shrink-0 overflow-x-auto">
   <div class="tab active" data-tab="dash" onclick="switchTab('dash')" role="tab" id="tabbtn-dash" aria-controls="tab-dash" aria-selected="true" tabindex="0">Dashboard</div>
+  <div class="tab" data-tab="projects" onclick="switchTab('projects')" role="tab" id="tabbtn-projects" aria-controls="tab-projects" aria-selected="false" tabindex="-1">Projects</div>
   <div class="tab" data-tab="map" onclick="switchTab('map')" role="tab" id="tabbtn-map" aria-controls="tab-map" aria-selected="false" tabindex="-1">Map</div>
   <div class="tab" data-tab="tickets" onclick="switchTab('tickets')" role="tab" id="tabbtn-tickets" aria-controls="tab-tickets" aria-selected="false" tabindex="-1">Tickets</div>
   <div class="tab" data-tab="operator" onclick="switchTab('operator')" role="tab" id="tabbtn-operator" aria-controls="tab-operator" aria-selected="false" tabindex="-1">Operator</div>
@@ -6094,6 +6129,24 @@ window.addEventListener("DOMContentLoaded",function(){{var miss=[];if(typeof htm
 
 <!-- TOOLS TAB (local tool panes) -->
 {_tools_tab_html()}
+
+<!-- PROJECTS TAB (optional registry) -->
+<div id="tab-projects" role="tabpanel" aria-labelledby="tabbtn-projects" class="tab-content block-tab h-full overflow-y-auto">
+  <div class="grid grid-cols-1 lg:grid-cols-5 gap-2">
+    <div class="card lg:col-span-3">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="text-xs font-bold text-slate-400">Projects</h2>
+        <span class="text-slate-600 text-xs">one record per project; click a row for its card</span>
+      </div>
+      <div hx-get="/api/keeper/projects.html" hx-trigger="tab-show, every 120s" hx-swap="innerHTML">
+        <div class="text-slate-500 text-xs">loading the project registry...</div>
+      </div>
+    </div>
+    <div class="card lg:col-span-2">
+      <div id="keeper-detail"><div class="text-slate-500 text-xs">Pick a project from the list.</div></div>
+    </div>
+  </div>
+</div>
 
 <!-- WATCHTOWER TAB (optional SIEM) -->
 <div id="tab-watchtower" role="tabpanel" aria-labelledby="tabbtn-watchtower" class="tab-content block-tab h-full overflow-y-auto">
@@ -7309,6 +7362,7 @@ const _PALETTE_CMDS=[
   {{label:'Inbox',hint:'inbox',action:()=>switchTab('inbox')}},
   {{label:'Services',hint:'services',action:()=>switchTab('services')}},
   {{label:'Watchtower',hint:'watchtower',action:()=>switchTab('watchtower')}},
+  {{label:'Projects',hint:'projects',action:()=>switchTab('projects')}},
   {{label:'Dashboard',hint:'dash',action:()=>switchTab('dash')}},
   {{label:'Capture fact',hint:'capture',action:()=>{{closePalette();document.getElementById('capture-input').focus();}}}},
   {{label:'Ask Claude',hint:'escalate',action:()=>{{closePalette();switchTab('dash');setTimeout(()=>{{const inp=document.getElementById('claude-input');if(inp)inp.focus();}},150);}}}},
@@ -7359,7 +7413,7 @@ function renderPalette(cmds){{
 }}
 function filterPalette(q){{
   _palActive=0;
-  const filtered=_PALETTE_CMDS.filter(c=>_palMatch(c,q)&&(c.hint!=='watchtower'||document.getElementById('tab-watchtower')));  // no command for a tab that is not installed (MN76)
+  const filtered=_PALETTE_CMDS.filter(c=>_palMatch(c,q)&&(c.hint!=='watchtower'||document.getElementById('tab-watchtower'))&&(c.hint!=='projects'||document.getElementById('tab-projects')));  // no command for a tab that is not installed (MN76)
   renderPalette(filtered);
   document.getElementById('palette-list')._filtered=filtered;
 }}
@@ -7413,6 +7467,12 @@ _WATCHTOWER_PANEL_RE = re.compile(
 )
 
 
+_PROJECTS_TAB_RE = re.compile(r'\s*<div class="tab" data-tab="projects"[^>]*>Projects</div>')
+_PROJECTS_PANEL_RE = re.compile(
+    r'\n<!-- PROJECTS TAB \(optional registry\) -->\n<div id="tab-projects".*?\n</div>\n', re.S  # ends at the first column-0 </div>
+)
+
+
 def _html(key: str) -> str:
     """Dashboard shell. Optional panels whose backing module is not installed are removed
     from the markup, so a stranger never sees a permanently dead tab (audit 2026-11-09)."""
@@ -7420,6 +7480,9 @@ def _html(key: str) -> str:
     if watchtower is None:
         page = _WATCHTOWER_TAB_RE.sub("", page, count=1)
         page = _WATCHTOWER_PANEL_RE.sub("\n", page, count=1)
+    if projects_pane is None:
+        page = _PROJECTS_TAB_RE.sub("", page, count=1)
+        page = _PROJECTS_PANEL_RE.sub("\n", page, count=1)
     return page
 
 @app.get("/", response_class=HTMLResponse)

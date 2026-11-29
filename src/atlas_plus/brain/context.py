@@ -22,6 +22,34 @@ _DEFAULT_ARTIFACT_ROOT = Path(
 )
 
 
+# The note every task got before the registry existed, and still gets when a task has no
+# registered project.
+_DEFAULT_PROJECT_NOTE = "atlas-memory-plus.md"
+
+
+def _project_note_for(task: Task) -> tuple[str, str]:
+    """(note file name, heading label) for the project a ticket task belongs to (ATL-077).
+
+    A task dispatched from a ticket has session_id ``ticket-<ID>``; the ticket names its project,
+    and the project registry names that project's memory note. Anything missing along the way
+    gives the default note, as before. Never raises.
+    """
+    try:
+        from . import tasks as task_store
+        from atlas_plus import project_registry
+        from atlas_plus.tickets.store import get_ticket
+
+        match = task_store._TICKET_SESSION_RE.match(task.session_id or "")
+        if match:
+            ticket = get_ticket(task_store._session_ref(match.group(1)))
+            project = project_registry.find_project(getattr(ticket, "project", "") or "") if ticket else None
+            if project and project.note:
+                return project.note, project.name
+    except Exception:  # noqa: BLE001 - context is a help, never a reason for a task to fail
+        pass
+    return _DEFAULT_PROJECT_NOTE, "Sextant"
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+00:00")
 
@@ -77,6 +105,8 @@ def build_context_pack(
     research_root: Path = _DEFAULT_RESEARCH_ROOT,
     max_chars: int = 6000,
     include_temporal: bool = True,
+    project_note: str = _DEFAULT_PROJECT_NOTE,
+    project_label: str = "Sextant",
 ) -> str:
     """Build a compact context packet for one Brain task.
 
@@ -84,7 +114,10 @@ def build_context_pack(
     (when include_temporal=True) top temporal graph facts for the instruction.
     """
     memory_index = _read_head(memory_root / "INDEX.md", 1800)
-    atlas_project = _read_head(memory_root / "projects" / "atlas-memory-plus.md", 1800)
+    # ATL-077: the note is the task's own project's when the registry names one. A plain file
+    # name only: a registry value with a folder in it is not followed out of projects/.
+    note_name = Path(project_note or _DEFAULT_PROJECT_NOTE).name
+    atlas_project = _read_head(memory_root / "projects" / note_name, 1800)
     research_plan = _read_head(research_root / "RESEARCH-PLAN.md", 1800)
     temporal_ctx = _gather_temporal_context(instruction) if include_temporal else ""
 
@@ -99,7 +132,7 @@ def build_context_pack(
     if memory_index:
         parts.extend(["", "## Memory Hot Cache", memory_index])
     if atlas_project:
-        parts.extend(["", "## Sextant Project Memory", atlas_project])
+        parts.extend(["", f"## {project_label} Project Memory", atlas_project])
     if research_plan:
         parts.extend(["", "## Research Queue", research_plan])
 
@@ -118,11 +151,14 @@ def write_context_artifact(
     target_dir = artifact_root / task.task_id
     target_dir.mkdir(parents=True, exist_ok=True)
     path = target_dir / "context.md"
+    note, label = _project_note_for(task)
     body = build_context_pack(
         task.instruction,
         memory_root=memory_root,
         research_root=research_root,
         max_chars=max_chars,
+        project_note=note,
+        project_label=label,
     )
     content = (
         "---\n"

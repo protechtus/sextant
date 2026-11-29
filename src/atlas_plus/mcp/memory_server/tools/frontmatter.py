@@ -5,6 +5,7 @@ from atlas_plus._yaml import load_mapping as _load_mapping
 
 from ..config import MEMORY_ROOT
 from .read import _safe_resolve
+from atlas_plus._readahead import read_note_text
 
 
 def memory_frontmatter(path: str) -> dict:
@@ -19,7 +20,7 @@ def memory_frontmatter(path: str) -> dict:
         return {"path": path, "frontmatter": {}, "error": "not found"}
 
     try:
-        raw = target.read_text(encoding="utf-8", errors="replace")
+        raw = read_note_text(target, "utf-8-sig")
     except OSError as e:
         return {"path": path, "frontmatter": {}, "error": str(e)}
 

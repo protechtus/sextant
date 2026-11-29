@@ -31,6 +31,7 @@ from pathlib import Path
 
 from . import fts as _fts
 from .fts import _connect, _walk_memory
+from atlas_plus._readahead import read_note_text
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS memory_vectors (
@@ -136,7 +137,7 @@ def _unpack(blob: bytes, dim: int) -> list[float]:
 def _body_of(path: Path) -> str:
     """File text minus YAML frontmatter (search should match content, not keys)."""
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        text = read_note_text(path, "utf-8-sig")
     except OSError:
         return ""
     from .fts import _parse_md, strip_provenance

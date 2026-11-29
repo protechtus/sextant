@@ -104,6 +104,24 @@ public tree.
 
 ### Fixed
 
+- `memory_confirm` and the contradiction, stale-confirmation and rejection marks no longer destroy a note
+  that Windows Notepad saved as "Unicode" (UTF-16 with a byte-order mark) (AG137, sweep 41). Each read the
+  note with replacement characters and wrote that back: the mark and every non-ASCII letter were lost, and
+  the call reported success. They read the note the way the index does now and write it back as UTF-8; the
+  version copy made before the write holds the original bytes.
+- `memory_confirm` on a note that starts with a UTF-8 byte-order mark (what Windows PowerShell 5.1 writes)
+  reported success and wrote nothing, because the mark hid the frontmatter; the same mark hid a note's
+  frontmatter from `memory_frontmatter`, the list tools, skills, personas and decisions. Fixed (AG137).
+- The MCP tools that read a note (`memory_read`, `memory_frontmatter`, `memory_list`,
+  `memory_list_confirmed`, the decision, skill, persona and rejection tools, the embedder), the prime hook
+  and the identity lookup return the text of a UTF-16 note; they returned replacement characters (AG137).
+- A sync that stops because the network dropped or a request timed out no longer tells you to start a
+  hub that is running (MN99, sweep 41). The line says to check that the hub is running and that this
+  machine can reach it; a timeout says `did not answer within N s`, that a slow link or a busy hub is
+  the cause, and that `ATLAS_SYNC_TIMEOUT` sets the limit (it applies to one read or write, not to the
+  whole run). Walked with a real hub behind a proxy that stalls, drops and slows the connection: six
+  kills and drops in both directions left no partial note and no state that claims a missing note, and
+  every rerun sent exactly the rest.
 - The dashboard reads a note saved as UTF-16 (Notepad's "Unicode") as text (lane AG134; lesson LES-100): the
   note viewer, the session viewer and download, the weekly narrative, the session search and the folder search
   showed it as replacement characters while search and import already read it. They use the reader the index

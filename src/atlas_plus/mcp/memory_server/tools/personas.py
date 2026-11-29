@@ -9,11 +9,12 @@ import yaml
 from atlas_plus._yaml import load_mapping as _load_mapping
 
 from atlas_plus.mcp.memory_server.config import MEMORY_ROOT
+from atlas_plus._readahead import read_note_text
 
 
 def _parse_frontmatter(path: Path) -> dict:
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        text = read_note_text(path, "utf-8-sig")
         if not text.startswith("---"):
             return {}
         end = text.find("---", 3)
@@ -27,7 +28,7 @@ def _parse_frontmatter(path: Path) -> dict:
 
 def _split_body(path: Path) -> tuple[dict, str]:
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        text = read_note_text(path, "utf-8-sig")
         if not text.startswith("---"):
             return {}, text
         end = text.find("---", 3)

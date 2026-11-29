@@ -23,6 +23,7 @@ from typing import Optional
 from atlas_plus import paths as atlas_paths
 from atlas_plus.hooks._quote import quote_note as _q
 from atlas_plus.hooks._quote import comment_gap as _comment_gap, identity_is_template as _is_template, one_line as _ol
+from atlas_plus._readahead import read_note_text
 
 MEMORY_ROOT = atlas_paths.memory_root()
 PROJECTS_ROOT = atlas_paths.projects_root()
@@ -44,7 +45,7 @@ def _house_rules(root: Path) -> list[str]:
     bullet lines). A fresh corpus has none, so a fresh user's prime injects none. The
     maintainer's personal rules used to be hardcoded here (install test 2026-11-09)."""
     try:
-        raw = (root / "identity" / "house-rules.md").read_text(encoding="utf-8-sig", errors="replace")
+        raw = read_note_text(root / "identity" / "house-rules.md", "utf-8-sig")
     except OSError:
         return []
     return [ln.strip()[2:].strip() for ln in raw.splitlines() if ln.strip().startswith(("- ", "* "))]
@@ -92,7 +93,7 @@ _SOURCE_COMMENT = re.compile(r"(?m)^[ \t]*<!--\s*source:[^>\n]*-->[ \t]*\r?\n?|[
 
 def _read_stripped(path: Path, max_chars: int = 800) -> str:
     try:
-        text = path.read_text(encoding="utf-8-sig", errors="replace")
+        text = read_note_text(path, "utf-8-sig")
         if text.startswith("---"):
             end = text.find("---", 3)
             if end != -1:
@@ -161,7 +162,7 @@ def _latest_dream_questions(root: Path, max_chars: int = 650) -> str:
         return ""
     newest = max(candidates, key=lambda p: p.name)
     try:
-        text = newest.read_text(encoding="utf-8-sig", errors="replace")
+        text = read_note_text(newest, "utf-8-sig")
     except OSError:
         return ""
     for marker in ("5. QUESTIONS:", "QUESTIONS:"):
@@ -201,7 +202,7 @@ def _score_memory_files(task_tokens: set[str], root: Path) -> list[tuple[float, 
         if f.name.startswith("_"):
             continue
         try:
-            text = f.read_text(encoding="utf-8-sig", errors="replace")
+            text = read_note_text(f, "utf-8-sig")
         except OSError:
             continue
         file_tokens = _tokenize(text)

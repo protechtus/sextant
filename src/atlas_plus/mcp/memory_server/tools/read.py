@@ -37,7 +37,12 @@ def memory_read(path: str) -> dict:
     truncated = len(raw_bytes) > MAX_READ_BYTES
     # utf-8-sig: a file saved by Windows PowerShell 5.1 carries a BOM that would otherwise
     # show up as a stray character and hide the frontmatter (persona pass 2026-11-10).
-    raw = raw_bytes[:MAX_READ_BYTES].decode("utf-8-sig", errors="replace")
+    head = raw_bytes[:MAX_READ_BYTES]
+    if head[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        # Notepad's "Unicode" (UTF-16 with a BOM), decoded as the index decodes it (AG137).
+        raw = head.decode("utf-16", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+    else:
+        raw = head.decode("utf-8-sig", errors="replace")
 
     frontmatter: dict = {}
     body = raw

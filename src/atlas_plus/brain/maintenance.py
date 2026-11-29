@@ -25,6 +25,10 @@ from typing import Optional
 #   weekly -- ~8 days, so one missed weekly run does.
 _DAILY_GRACE_HOURS = 36
 _WEEKLY_GRACE_HOURS = 192
+# A run whose queued task has neither finished nor failed after this long is flagged
+# stale (ATL-078). The slowest lane's task limit is 15 minutes; six hours leaves room
+# for a full night's queue ahead of it.
+_QUEUED_GRACE_HOURS = 6
 
 # job_id -> label/cadence/threshold. Order here is the display order (daily
 # lanes first, then weekly). Keep this in sync with start_scheduler(); the
@@ -118,8 +122,14 @@ def classify_job(job: dict, run: Optional[dict], now: datetime) -> dict:
         error=run.get("error"),
         run_count=run.get("run_count", 0),
     )
-    if run.get("outcome") == "error":
+    outcome = run.get("outcome")
+    if outcome in ("error", "blocked"):
+        # ATL-078: "blocked" is the queued task waiting on a person. The lane did not do its
+        # work, so it is shown with the failures; the outcome field keeps the distinction.
         row["status"] = "error"
+    elif outcome == "queued" and age_hours > _QUEUED_GRACE_HOURS:
+        # Queued this long ago and still not finished: the worker is not getting to it.
+        row["status"] = "stale"
     elif age_hours > job["max_age_hours"]:
         row["status"] = "stale"
     else:
