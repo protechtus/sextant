@@ -2383,12 +2383,12 @@ def _g25_call_name(fn) -> str:
     return getattr(fn, "attr", None) or getattr(fn, "id", "") or ""
 
 
-def _g25_py_hits(text: str) -> list[tuple[int, str]]:
+def _g25_py_hits(text: str, rel: str = "<source>") -> list[tuple[int, str]]:
     """(line, literal) for every user-reaching literal of one module that names the old product."""
     try:
         tree = _g25_ast.parse(text)
-    except SyntaxError:
-        return []
+    except SyntaxError as exc:  # a scan that returned [] here read a broken file as clean (AG148)
+        raise AssertionError(f"LES-G25: {rel} does not parse (line {exc.lineno}); the scan cannot read it") from None
     roots = []
     for n in _g25_ast.walk(tree):
         if isinstance(n, _g25_ast.Call):
@@ -2446,7 +2446,7 @@ def _g25_scan(files=None) -> list[tuple[str, int, str]]:
             # The source tree: the public build rewrites the private project label in every doc it ships
             # (its genericization table), so a user never reads it there. Same line count, so line numbers hold.
             text = text.replace("atlas-memory" + "+", "sextant")
-        for lineno, s in (_g25_py_hits(text) if kind == "py" else _g25_text_hits(text)):
+        for lineno, s in (_g25_py_hits(text, rel) if kind == "py" else _g25_text_hits(text)):
             hits.append((rel, lineno, s))
     return hits
 
@@ -3083,12 +3083,12 @@ def _g26_shipped(rel: str, excl: list) -> bool:
     return shipped
 
 
-def _g26_hits(text: str) -> list:
+def _g26_hits(text: str, rel: str = "<source>") -> list:
     """(line, function, receiver) of every read with errors="replace" in one module's source."""
     try:
         tree = _g26_ast.parse(text)
-    except SyntaxError:
-        return []
+    except SyntaxError as exc:  # a scan that returned [] here read a broken file as clean (AG148)
+        raise AssertionError(f"LES-G26: {rel} does not parse (line {exc.lineno}); the scan cannot read it") from None
     out = []
 
     def visit(node, fn):
@@ -3134,7 +3134,7 @@ def _g26_scan():
         if rel == _G26_HELPER or not _g26_shipped(rel, excl):
             continue
         seen.add(rel)
-        for lineno, fn, recv in _g26_hits(p.read_text(encoding="utf-8")):
+        for lineno, fn, recv in _g26_hits(p.read_text(encoding="utf-8"), rel):
             hits.setdefault((rel, fn, recv), []).append(lineno)
     return hits, seen
 
@@ -3259,12 +3259,12 @@ PENDING_G27: list[tuple[str, str, str]] = [
 _G27_HELPER = _G26_HELPER
 
 
-def _g27_hits(text: str) -> list:
+def _g27_hits(text: str, rel: str = "<source>") -> list:
     """(line, function, receiver) of every `.decode(...)` with errors "replace" in one module's source."""
     try:
         tree = _g26_ast.parse(text)
-    except SyntaxError:
-        return []
+    except SyntaxError as exc:  # a scan that returned [] here read a broken file as clean (AG148)
+        raise AssertionError(f"LES-G27: {rel} does not parse (line {exc.lineno}); the scan cannot read it") from None
     out = []
 
     def visit(node, fn):
@@ -3291,7 +3291,7 @@ def _g27_scan():
         if rel == _G27_HELPER or not _g26_shipped(rel, excl):
             continue
         seen.add(rel)
-        for lineno, fn, recv in _g27_hits(p.read_text(encoding="utf-8")):
+        for lineno, fn, recv in _g27_hits(p.read_text(encoding="utf-8"), rel):
             hits.setdefault((rel, fn, recv), []).append(lineno)
     return hits, seen
 
@@ -3325,7 +3325,9 @@ def test_g27_self_test_flags_planted_offenders():
         "    return raw.decode('utf-8', errors='strict')\n"                 # 8 fine
     )
     assert _g27_hits(planted) == [(2, "show", "p.read_bytes()"), (4, "show2", "raw")]
-    assert _g27_hits("def f(:\n") == []
+    import pytest
+    with pytest.raises(AssertionError, match="LES-G27: <source> does not parse"):
+        _g27_hits("def f(:\n")
 
 
 # ----------------------------------------------------------------------------------------------
@@ -3357,12 +3359,12 @@ def _g28_is_sink(name: str) -> bool:
     return name in _G28_SINKS or name.endswith("Error") or name.endswith("Exception")
 
 
-def _g28_hits(text: str) -> list:
+def _g28_hits(text: str, rel: str = "<source>") -> list:
     """(line, function, setting name) of every ATLAS_<NAME> in a string handed to a sink, unspelled."""
     try:
         tree = _g26_ast.parse(text)
-    except SyntaxError:
-        return []
+    except SyntaxError as exc:  # a scan that returned [] here read a broken file as clean (AG148)
+        raise AssertionError(f"LES-G28: {rel} does not parse (line {exc.lineno}); the scan cannot read it") from None
     out = []
 
     def strings(node, spelled):
@@ -3399,7 +3401,7 @@ def _g28_scan():
         if not _g26_shipped(rel, excl):
             continue
         seen.add(rel)
-        for lineno, fn, setting in _g28_hits(p.read_text(encoding="utf-8")):
+        for lineno, fn, setting in _g28_hits(p.read_text(encoding="utf-8"), rel):
             hits.setdefault((rel, fn, setting), []).append(lineno)
     return hits, seen
 
@@ -3490,7 +3492,9 @@ def test_g28_self_test_flags_planted_offenders():
     )
     assert _g28_hits(planted) == [(4, "a", "ATLAS_MEMORY_ROOT"), (6, "b", "ATLAS_SYNC_HUB"),
                                   (8, "c", "ATLAS_MCP_TOKEN"), (14, "f", "ATLAS_STATE_DIR")]
-    assert _g28_hits("def f(:\n") == []
+    import pytest
+    with pytest.raises(AssertionError, match="LES-G28: <source> does not parse"):
+        _g28_hits("def f(:\n")
 
 
 # ----------------------------------------------------------------------------------------------
@@ -3582,12 +3586,12 @@ def _g29_writes(n) -> bool:
     return False
 
 
-def _g29_hits(text: str) -> dict:
+def _g29_hits(text: str, rel: str = "<source>") -> dict:
     """{function: (first lenient read line, first write line)} for every function that does both."""
     try:
         tree = _g26_ast.parse(text)
-    except SyntaxError:
-        return {}
+    except SyntaxError as exc:  # a scan that returned {} here read a broken file as clean (AG148)
+        raise AssertionError(f"LES-G29: {rel} does not parse (line {exc.lineno}); the scan cannot read it") from None
     reads, writes = {}, {}
 
     def visit(node, fn):
@@ -3614,7 +3618,7 @@ def _g29_scan():
         if rel == _G26_HELPER or not _g26_shipped(rel, excl):
             continue
         seen.add(rel)
-        for fn, lines in _g29_hits(p.read_text(encoding="utf-8")).items():
+        for fn, lines in _g29_hits(p.read_text(encoding="utf-8"), rel).items():
             hits[(rel, fn)] = lines
     return hits, seen
 
@@ -3680,3 +3684,23 @@ def test_g29_self_test_the_scan_sees_this_tree():
                 ("src/atlas_plus/tickets/store.py", "update_ticket_status")):
         if key[0] in seen:
             assert key not in hits, key
+
+
+import pytest  # noqa: E402  (the module imports it inside functions elsewhere)
+
+
+@pytest.mark.parametrize("g", ["25", "26", "27", "28", "29"])
+def test_g25_to_g29_self_test_a_file_that_does_not_parse_fails_with_its_name(tmp_path, monkeypatch, g):
+    # AG148 (AG147 F5): each scan returned nothing for a source file with a SyntaxError, so a broken file read
+    # as clean and every baseline row read as stale. Each now fails and names the file.
+    import sys as _sys
+    me = _sys.modules[__name__]
+    rel = "src/atlas_plus/planted_broken.py"
+    (tmp_path / "src" / "atlas_plus").mkdir(parents=True)
+    (tmp_path / rel).write_text("def f(:\n    pass\n", encoding="utf-8")
+    monkeypatch.setattr(me, "_G25_REPO", tmp_path)
+    monkeypatch.setattr(me, "_G26_REPO", tmp_path)
+    scan = {"25": lambda: _g25_scan(files=[(rel, "py")]), "26": _g26_scan, "27": _g27_scan, "28": _g28_scan,
+            "29": _g29_scan}[g]
+    with pytest.raises(AssertionError, match="LES-G%s: %s does not parse" % (g, rel)):
+        scan()

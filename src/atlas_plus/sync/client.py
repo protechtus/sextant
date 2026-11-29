@@ -447,6 +447,17 @@ class SyncClient:
         return (f"{self._hub_label()} did not answer {_lim}({type(exc).__name__}): a slow link or a busy hub; "
                 + _spell("ATLAS_SYNC_TIMEOUT sets the limit in seconds"))
 
+    def _busy(self, verb: str, path: str, response: httpx.Response) -> None:
+        """A 503 is the hub's server refusing one more connection (the cap, AG148), or a proxy in front of it:
+        say so and name the next step, in place of "HTTP 503: Service Unavailable"."""
+        if response.status_code == 503:
+            raise SyncClientError(
+                f"{verb} {path}: {self._hub_label()} is busy (HTTP 503) and took no new request. "
+                + _spell("A hub answers this when it already holds as many connections as "
+                         "ATLAS_SYNC_MAX_CONNECTIONS allows. "
+                         f"Next: run `{_sync_cmd()} sync` again in a minute; if it keeps happening, "
+                         "raise ATLAS_SYNC_MAX_CONNECTIONS on the hub"))
+
     def _get(self, path: str, **kwargs) -> httpx.Response:
         try:
             self._headers_in = False
@@ -454,6 +465,7 @@ class SyncClient:
         except httpx.HTTPError as exc:
             raise self._transport_error("GET", path, exc) from exc
         self._answered = True
+        self._busy("GET", path, response)
         return response
 
     def _post(self, path: str, payload: dict) -> httpx.Response:
@@ -463,6 +475,7 @@ class SyncClient:
         except httpx.HTTPError as exc:
             raise self._transport_error("POST", path, exc) from exc
         self._answered = True
+        self._busy("POST", path, response)
         return response
 
     def health(self) -> dict:

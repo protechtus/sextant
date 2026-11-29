@@ -204,12 +204,31 @@ async def _send_deadline(app, scope, receive, send) -> None:
         await asyncio.sleep(0)  # the server sees the connection gone before the route returns
 
     async def timed(message) -> bool:
+        # One send call returns only when the server's write buffer has drained below its low mark, so with a
+        # slow reader it can outlast the limit while bytes leave the whole time (a macOS runner cut a reader
+        # that took 4 KB every 50 ms). With a transport, the clock restarts whenever the buffer shrank.
+        loop = asyncio.get_running_loop()
+        task = asyncio.ensure_future(send(message))
+        last, since = None, loop.time()
+        step = limit if transport is None else min(0.05, limit / 10)
         try:
-            await asyncio.wait_for(send(message), timeout=limit)
-            return True
-        except asyncio.TimeoutError:
-            await stalled()
-            return False
+            while True:
+                done, _ = await asyncio.wait({task}, timeout=step)
+                if done:
+                    task.result()  # an error of the send itself goes up as before
+                    return True
+                if transport is not None:
+                    size = transport.get_write_buffer_size()
+                    if last is not None and size < last:
+                        since = loop.time()  # the reader took bytes inside the limit: slow, not stopped
+                    last = size
+                if transport is None or loop.time() - since >= limit:
+                    break
+        finally:
+            if not task.done():
+                task.cancel()
+        await stalled()
+        return False
 
     async def guarded(message) -> None:
         if state["stalled"]:
@@ -244,6 +263,125 @@ class _HubApp(FastAPI):
 
     async def __call__(self, scope, receive, send) -> None:
         await _send_deadline(super().__call__, scope, receive, send)
+
+
+# The request HEAD (SEX-053, AG147 F6): a peer that opened a connection and sent half a request line, or
+# one byte of a second request on a kept-alive connection, was held for good with nothing in the log; the
+# server arms its keep-alive timer only after an answer and cancels it on any byte, and the token is read
+# only once the head is complete. Every head now has a TOTAL deadline (not an idle one: a head is a few
+# hundred bytes, and a peer that sends one byte now and then must not keep it open), from the moment the
+# connection opens or the first byte of a later request arrives, to the end of its headers.
+DEFAULT_HEADER_TIMEOUT_SECONDS = 30.0
+
+
+def _header_timeout() -> float:
+    from atlas_plus import _envnames
+    _envnames.adopt_one("ATLAS_SYNC_HEADER_TIMEOUT")
+    raw = os.environ.get("ATLAS_SYNC_HEADER_TIMEOUT", "").strip()
+    try:
+        value = float(raw) if raw else DEFAULT_HEADER_TIMEOUT_SECONDS
+    except ValueError:
+        return DEFAULT_HEADER_TIMEOUT_SECONDS
+    return value if value > 0 else DEFAULT_HEADER_TIMEOUT_SECONDS
+
+
+# How many connections the hub holds at once (SEX-053, AG148). Without a cap anyone who can reach the port
+# could open sockets until the process ran out of them. A household of devices holds a few at a time.
+DEFAULT_MAX_CONNECTIONS = 64
+
+
+def _max_connections() -> int:
+    from atlas_plus import _envnames
+    _envnames.adopt_one("ATLAS_SYNC_MAX_CONNECTIONS")
+    raw = os.environ.get("ATLAS_SYNC_MAX_CONNECTIONS", "").strip()
+    try:
+        value = int(raw) if raw else DEFAULT_MAX_CONNECTIONS
+    except ValueError:
+        return DEFAULT_MAX_CONNECTIONS
+    return value if value > 0 else DEFAULT_MAX_CONNECTIONS
+
+
+def _server_limits() -> dict:
+    """The uvicorn options that bound what a peer can hold: the head deadline and the connection cap."""
+    # uvicorn counts the asking connection too, so N open connections are served and the next one gets 503.
+    return {"http": _head_deadline_protocol(_header_timeout()), "limit_concurrency": _max_connections() + 1}
+
+
+def _head_deadline_protocol(limit: float):
+    """The server's HTTP protocol class with a deadline on every unfinished request head, or "auto".
+
+    Hooks only the asyncio.Protocol methods (connection_made, data_received, connection_lost) and reads
+    the attributes uvicorn's httptools and h11 protocols both keep (transport, loop, cycle). When they are
+    missing (another uvicorn), one line is logged and the server runs as before, with no head deadline.
+    """
+    import logging as _logging
+    log = _logging.getLogger("atlas_plus.sync.api")
+    try:
+        from uvicorn.protocols.http.httptools_impl import HttpToolsProtocol as base
+    except ImportError:
+        try:
+            from uvicorn.protocols.http.h11_impl import H11Protocol as base
+        except ImportError:
+            base = None
+    if base is None or not all(hasattr(base, n) for n in ("connection_made", "data_received", "connection_lost")):
+        log.warning(_spell("sync hub: this server's HTTP protocol is not one the hub knows; running without "
+                           "the request head deadline (ATLAS_SYNC_HEADER_TIMEOUT has no effect)"))
+        return "auto"
+    off = {"warned": False}
+
+    def degrade(exc: Exception) -> None:
+        if not off["warned"]:
+            off["warned"] = True
+            log.warning(_spell("sync hub: the request head deadline is off (%s); ATLAS_SYNC_HEADER_TIMEOUT has "
+                               "no effect"), type(exc).__name__)
+
+    class _HeadDeadline(base):
+        _head_timer = None
+        _head_cycle = None
+
+        def _arm(self) -> None:
+            self._head_cycle = self.cycle
+            self._head_timer = self.loop.call_later(limit, self._head_expired)
+
+        def _disarm(self) -> None:
+            if self._head_timer is not None:
+                self._head_timer.cancel()
+                self._head_timer = None
+
+        def _head_expired(self) -> None:
+            self._head_timer = None
+            if self.transport.is_closing():
+                return
+            peer = self.transport.get_extra_info("peername") or ("unknown", 0)
+            log.warning(_spell("sync hub: a connection from %s did not finish its request head within %g s; "
+                               "closing it (ATLAS_SYNC_HEADER_TIMEOUT sets the limit)"), peer[0], limit)
+            self.transport.close()
+
+        def connection_made(self, transport) -> None:
+            super().connection_made(transport)
+            if off["warned"]:
+                return
+            try:
+                self._arm()
+            except AttributeError as exc:
+                degrade(exc)
+
+        def data_received(self, data: bytes) -> None:
+            if not off["warned"]:
+                try:
+                    if self._head_timer is None and (self.cycle is None or self.cycle.response_complete):
+                        self._arm()  # the first byte of a later request on a kept-alive connection
+                except AttributeError as exc:
+                    degrade(exc)
+            super().data_received(data)
+            if self._head_timer is not None and getattr(self, "cycle", None) is not self._head_cycle:
+                self._disarm()  # the head is complete: the server made a new request cycle
+
+        def connection_lost(self, exc) -> None:
+            self._disarm()
+            super().connection_lost(exc)
+
+    return _HeadDeadline
 
 
 def _invalidate_manifest_cache() -> None:
@@ -578,6 +716,7 @@ def main() -> None:
     _shown = f"[{args.host}]" if ":" in args.host else args.host
     print(f"sync hub listening on http://{_shown}:{args.port} (stop it with Ctrl+C)", flush=True)
     uvicorn.run(create_app(bind_host=args.host), host=args.host, port=args.port,
+                **_server_limits(),  # an unfinished request head is cut; open connections are capped (AG148)
                 log_level=_os.environ.get("ATLAS_SYNC_LOG_LEVEL", "warning").lower(), access_log=False, proxy_headers=False)  # every request incl. file paths was logged at INFO (MN35)
 
 
