@@ -165,4 +165,42 @@ def world_clock_line(sep: str = "  |  ") -> str:
     return f"Now: UTC {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M')}"
 
 
-__all__ = ["now_state", "world_clock_line", "home_zone", "DEFAULT_ZONES", "HOOK_ZONES"]
+def open_work(session: str = "", ticket_limit: int = 20) -> dict:
+    """What is in flight right now: live claims from the claims board (which session holds which
+    files or lane), the notes waiting for `session`, and the open tickets (every in-progress one up
+    to `ticket_limit`, and a count of the to-do ones per project).
+
+    Imported lazily and never raises: the clock is answered even when a board or a ticket folder
+    cannot be read (each part then carries an `error` string)."""
+    out: dict = {}
+    try:
+        from atlas_plus.coord import store as _claims
+
+        out.update(_claims.open_work(session))
+        # the clock tool carries the short form (claims_who_tool has every field)
+        keep = ("id", "session", "host", "intent", "globs", "lane", "shared", "heartbeat_age_s", "expires_in_s")
+        out["claims"] = [{k: c[k] for k in keep if k in c} for c in out.get("claims", [])]
+    except Exception as e:  # noqa: BLE001
+        out.update({"claims": [], "notes_for_you": [], "error": f"claims board unavailable: {e}"})
+    try:
+        from atlas_plus.tickets.store import list_tickets
+
+        doing, todo = [], {}
+        for t in list_tickets():
+            if t.status == "in-progress":
+                doing.append({"id": t.id, "title": t.title, "project": t.project, "assignee": t.assignee})
+            elif t.status == "todo":
+                todo[t.project] = todo.get(t.project, 0) + 1
+        out["tickets"] = {
+            "in_progress": doing[:max(0, ticket_limit)],
+            "in_progress_total": len(doing),
+            "todo_by_project": dict(sorted(todo.items())),
+            "todo_total": sum(todo.values()),
+        }
+    except Exception as e:  # noqa: BLE001
+        out["tickets"] = {"in_progress": [], "in_progress_total": 0, "todo_by_project": {}, "todo_total": 0,
+                          "error": f"tickets unavailable: {e}"}
+    return out
+
+
+__all__ = ["now_state", "open_work", "world_clock_line", "home_zone", "DEFAULT_ZONES", "HOOK_ZONES"]

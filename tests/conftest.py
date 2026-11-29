@@ -150,6 +150,19 @@ def _isolated_activity_feed(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _isolated_claims_board(tmp_path, monkeypatch):
+    """Tests must never read or write the LIVE claims board.
+
+    The clock tool answers with the open work since the claims board landed, so any test that
+    calls it would otherwise open the operator's real board (and drop its expired claims). The
+    board file is resolved at call time from ATLAS_CLAIMS_DB, which child processes inherit, so
+    one variable isolates in-process calls and the command line alike. Unconditional, like the
+    state database below. A test that needs a specific board passes db= or sets the variable.
+    """
+    monkeypatch.setenv("ATLAS_CLAIMS_DB", str(tmp_path / "claims-isolated" / "claims.sqlite"))
+
+
+@pytest.fixture(autouse=True)
 def _isolated_state_db(tmp_path, monkeypatch):
     """Tests must never touch the LIVE state.sqlite.
 

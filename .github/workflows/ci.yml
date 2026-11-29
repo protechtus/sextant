@@ -54,6 +54,16 @@ jobs:
         run: |
           python -m pip install -U pip setuptools
           python -m pip install -e ".[dev,telegram,summarizer]"
+      # SEX-065: this job installs without a constraints file, so it tests the MCP SDK a new user's
+      # `pip install` resolves today. The step fails the day that is no longer the major constraints.txt
+      # pins (a new SDK major, or a dependency that pulls the old one back): then decide the pin and move
+      # this step, the mcp-sdk-1 job and constraints.txt together (tests/test_sex065_ci_mcp_major.py).
+      - name: The MCP SDK under test is the major a fresh install resolves
+        shell: bash
+        run: |
+          v="$(python -c "import importlib.metadata as m; print(m.version('mcp'))")"
+          echo "mcp $v"
+          case "$v" in 2.*) ;; *) echo "expected mcp 2.x (constraints.txt), got $v"; exit 1;; esac
       - name: Test
         run: python -m pytest tests -q
 
@@ -250,6 +260,10 @@ jobs:
         run: |
           python -m venv /tmp/consumer
           /tmp/consumer/bin/python -m pip install -q /tmp/dist/*.whl
+          # SEX-065: the wheel installed the way a user installs it resolves the SDK major CI tests
+          v="$(/tmp/consumer/bin/python -c "import importlib.metadata as m; print(m.version('mcp'))")"
+          echo "consumer mcp $v"
+          case "$v" in 2.*) ;; *) echo "expected mcp 2.x (constraints.txt), got $v"; exit 1;; esac
           cd /tmp
           /tmp/consumer/bin/python -m atlas_plus --version
           /tmp/consumer/bin/python - << 'PY'

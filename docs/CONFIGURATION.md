@@ -187,6 +187,14 @@ while the summarizer uses a cloud one:
 | `OPENAI_API_KEY` / `OPENAI_BASE_URL` | -- | OpenAI-compatible provider; point `OPENAI_BASE_URL` at LM Studio, vLLM, llama.cpp, or LiteLLM. |
 | `ATLAS_OPENAI_MODEL` / `ATLAS_OPENAI_EMBED_MODEL` | code defaults | Model names for the OpenAI-compatible provider. |
 
+## Sessions working side by side (the claims board)
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `ATLAS_CLAIMS_DB` | `<state dir>/coord/claims.sqlite` | The claims board's file (an absolute path). One board per machine; every session and command that should see the same claims must resolve the same file. |
+| `ATLAS_CLAIMS_LEASE_S` | `3600` | Seconds a claim lives without a heartbeat (`claims renew`). Clamped to between 1 second and 24 hours; a claim past its lease is dropped on the next read. |
+| `ATLAS_SESSION_NAME` | -- | The name this terminal's claims are made under when `--session` is not given. Unset, the command line uses the id Claude Code gives the shells it starts (`CLAUDE_CODE_SESSION_ID`); with neither, `--session` is required. |
+
 ## Device sync
 
 | Variable | Default | What it does |

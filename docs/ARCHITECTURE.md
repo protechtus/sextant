@@ -147,12 +147,17 @@ The MCP server exposes these tools to all connected clients:
 | `tickets_list_tool` | List tickets with filters |
 | `tickets_open_tool` | List a project's open tickets (todo and in-progress) |
 | `tickets_status_tool` | Update a ticket status |
+| `claims_claim_tool` | Say what this session holds (paths, globs, a lane) before editing; refused, naming the holder, on an overlap |
+| `claims_renew_tool` | Heartbeat: keep this session's claims alive for another lease |
+| `claims_release_tool` | Give up one claim, or all of this session's claims |
+| `claims_who_tool` | Who holds a file, the live claims, and the notes waiting for this session |
+| `claims_note_tool` | Leave another session a note, or acknowledge one |
 | `temporal_build_tool` | Ingest sessions into the temporal graph |
 | `temporal_search_tool` | Search the temporal knowledge graph |
 | `temporal_history_tool` | Retrieve entity history |
 | `temporal_entities_tool` | List all named entities in the temporal graph |
 
-(30 tools total -- `tests/test_docs_claims.py` holds this table to the
+(35 tools total -- `tests/test_docs_claims.py` holds this table to the
 `@mcp.tool` registrations in `server.py`, so it cannot silently drift again.)
 
 Temporal graph source options (sextant-temporal build --source X):

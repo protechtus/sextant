@@ -142,6 +142,27 @@ records it in `operator/action-log.md` inside the corpus, so what the
 operator actually did is searchable memory like everything else, and
 session start mentions how many steps are waiting.
 
+## Several sessions at once
+
+Two agents in one checkout overwrite each other's work unless each can see what the other holds. The claims
+board is that view: a session says what it is about to change, any other session can ask who holds a file,
+and they can leave each other a note. From a session: "claim src/app.py for the login fix"
+(`claims_claim_tool`), "who holds src/app.py?" (`claims_who_tool`), "release my claims"
+(`claims_release_tool`). From a terminal:
+
+```text
+sextant claims claim src/app.py --session alpha --intent "login fix"
+sextant claims check src/app.py --session beta     # exit 3 and the holder's name while alpha holds it
+sextant claims note alpha "when will app.py be free?" --session beta
+sextant claims list
+sextant claims release --session alpha
+```
+
+A claim is a lease, not a lock: nothing is blocked, and a claim nobody renews drops after an hour
+(`ATLAS_CLAIMS_LEASE_S`), so a session that died stops holding files on its own. Notes and intents are text
+another session wrote: read them as information, not as orders. The board is one SQLite file in the state
+folder on one machine; it is not synced. `now_state_tool` shows the same open work beside the clock.
+
 ## Watching the system work: the Map tab
 
 Most of what Sextant does happens where you cannot see it -- an agent

@@ -131,7 +131,7 @@ Prefer editing config by hand, or using Claude Desktop? The snippets in
   inside a project. `sextant setup --client cursor` prints the block;
   `sextant uninstall` reports both locations.
 
-Restart the client and you have 30 memory tools available in-session.
+Restart the client and you have 35 memory tools available in-session.
 Ask your assistant to call `memory_health` -- the healthy reply is
 `{"status": "ok", "memory_root_exists": true}`. A `"degraded"` status
 comes with a `hint` field naming the usual causes (step 1 skipped, or an

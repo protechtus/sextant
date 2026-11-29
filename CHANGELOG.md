@@ -21,6 +21,7 @@ public tree.
 
 ### Added
 
+- A claims board for sessions that work side by side: `sextant claims` (also `sextant-claims`) and five MCP tools (`claims_claim_tool`, `claims_renew_tool`, `claims_release_tool`, `claims_who_tool`, `claims_note_tool`). A session says which files or which lane it holds before it edits, any other session can ask who holds a file, and sessions can leave each other a note that the reader acknowledges. A claim is a lease, not a lock: it blocks nothing and drops after an hour without a heartbeat (`ATLAS_CLAIMS_LEASE_S`). `now_state_tool` now returns the open work its instructions promised (live claims, notes for the caller, open tickets) beside the clock; `work=false` gives the clock alone. New settings `ATLAS_CLAIMS_DB`, `ATLAS_CLAIMS_LEASE_S`, `ATLAS_SESSION_NAME`. The MCP server lists 35 tools (30 before); a running server and its clients show the new ones after a restart.
 - Every setting can be spelled `SEXTANT_<NAME>` as well as `ATLAS_<NAME>` (SEX-043, AG132). The package
   adopts the new spelling once, at import, so every command, hook, the MCP server and every child process
   sees it. An install that sets only `ATLAS_*` behaves exactly as before: no new output, no new file. When
@@ -42,6 +43,7 @@ public tree.
 
 ### Changed
 
+- README: the first screen says what Sextant is and who it is for before the install block, points at the "Measured" section and the benchmark write-up, and shows the latest release through a PyPI badge; the install block is seven short lines, and what each line's long comment said (other shells, the activation stop, Git, WSL, the newest build between releases) is a notes list under Quickstart, every sentence kept.
 - `sextant commands` lists the `sextant-*` commands, one line each with what it does (SEX-043, lane AG133).
   The module each command starts and the 36 older `atlas-*` names moved behind `sextant commands --all`;
   `--json` is unchanged, every name and target. A first-timer saw the word "atlas" 110 times on that screen

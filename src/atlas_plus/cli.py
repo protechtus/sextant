@@ -191,6 +191,7 @@ _PURPOSE = {
     "brain": "the Brain service (port 8767)",
     "brain-chat": "terminal chat against the Brain",
     "brain-worker": "the Brain's local worker",
+    "claims": "claims board: who holds which files, between concurrent sessions",
     "contradiction-check": "nightly contradiction check and resolution",
     "db-backup": "back up the SQLite state databases",
     "doctor": "health checks for this install",
@@ -393,6 +394,14 @@ def cmd_reset(ctx: typer.Context) -> None:
     from atlas_plus.reset_cmd import main as reset_main
 
     _delegate(reset_main, "sextant reset", ctx.args)
+
+
+@app.command("claims", **_PASSTHROUGH)
+def cmd_claims(ctx: typer.Context) -> None:
+    """Claims board between concurrent sessions (same as sextant-claims): claim, list, check, note."""
+    from atlas_plus.coord.cli import main as claims_main
+
+    _delegate(claims_main, "sextant claims", ctx.args)
 
 
 @app.command("verify", **_PASSTHROUGH)

@@ -8,38 +8,40 @@
 [![CI](https://github.com/protechtus/sextant/actions/workflows/ci.yml/badge.svg)](https://github.com/protechtus/sextant/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/protechtus/sextant/blob/main/LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
+[![PyPI](https://img.shields.io/pypi/v/sextant-ai.svg)](https://pypi.org/project/sextant-ai/)
 
 > Every LLM session should start with the context of every previous session -- without manual priming.
 
-```text
-py -3.12 -m venv .venv                                # Windows: any 3.11+ that `py --list` shows (py -3.13, py -3.11); macOS/Linux: python3 -m venv .venv (3.11+)
-.venv\Scripts\Activate.ps1                            # PowerShell; Git Bash: . .venv/Scripts/activate; macOS/Linux: . .venv/bin/activate. Every NEW window needs this line again before `sextant` is found
-pip --version                                         # STOP unless this names .venv: the venv or its activation failed (delete .venv, fix the line above). PowerShell said "running scripts is disabled"? Run  Set-ExecutionPolicy -Scope Process RemoteSigned  (this window only), then the Activate line again
-pip install sextant-ai                                # the released package; NOT `pip install sextant` (an unrelated project that takes over the `sextant` command; from 0.1.1 on, `sextant-doctor` names the way back)
-sextant init                                          # a corpus (plain Markdown) and a state dir
-sextant setup                                         # prints the registration line for your client (Claude Code, Codex, opencode): run it, then restart the client
-sextant verify                                        # proves the round-trip; your client is connected once the setup line has run
-```
-
-One command per line (no `&&`: PowerShell 5.1 has none), about ten minutes, Python 3.11 or newer. Have your client installed
-first (Claude Code: `claude --version` prints a version); nothing here installs it. The full walk-through is in
-[Quickstart](#quickstart) below. The package on PyPI is `sextant-ai` (first release: `0.1.0`). For the newest build between
-releases, replace that line with `pip install git+https://github.com/protechtus/sextant`; over an installed release add `--force-reinstall --no-deps` (main carries the release's version number, so pip otherwise answers "Requirement already satisfied" and installs nothing).
-In WSL, make the folder and its `.venv` in the Linux home (for example `~/sextant`), not under `/mnt/c`: on a Windows
-drive the install takes about ten times as long and every command starts slowly.
-
-**New to GitHub, or stuck on an error?** [New to GitHub? Start here](https://github.com/protechtus/sextant/blob/main/docs/NEW-TO-GITHUB.md)
-explains what Git, Python, pip and PATH are, checks each one with you, and lists the common error messages with their fix.
-`pip install sextant-ai` needs no Git. The `pip install git+...` form does (`git --version`; "Cannot find command 'git'"
-means it is missing or the window is older than the install). The newest build without Git:
-`pip install https://github.com/protechtus/sextant/archive/refs/heads/main.zip`
-
-Sextant is a self-hosted AI memory and orchestration platform (engine codename: Keel).
+Sextant is a self-hosted AI memory and orchestration platform.
 MCP -- the Model Context Protocol -- is the plug-in standard AI clients like Claude Code,
 Claude Desktop, and Cursor use to reach external tools; Sextant speaks it natively.
 It captures session transcripts, curates a structured markdown knowledge corpus, and
 coordinates a local multi-agent task queue -- all on your own machine, no cloud
-dependencies required.
+dependencies required. It is for people who already work in a terminal or desktop MCP client
+and are comfortable running a few commands.
+
+**Was it measured?** Yes, on a public long-memory benchmark, and the first run went badly: the method, the
+results and what was fixed are in [Measured](#measured) below and in the write-up at
+[usesextant.com/longmemeval](https://usesextant.com/longmemeval/).
+
+```text
+py -3.12 -m venv .venv          # macOS/Linux: python3 -m venv .venv
+.venv\Scripts\Activate.ps1      # macOS/Linux: . .venv/bin/activate
+pip --version                   # STOP unless this names .venv
+pip install sextant-ai          # NOT `pip install sextant` (an unrelated project)
+sextant init                    # a corpus (plain Markdown) and a state dir
+sextant setup                   # prints the registration line for your client: run it, then restart the client
+sextant verify                  # proves the round-trip
+```
+
+One command per line (no `&&`: PowerShell 5.1 has none), about ten minutes, Python 3.11 or newer. The package on PyPI is
+`sextant-ai` (first release: `0.1.0`; the PyPI badge above shows the latest); the newest build between releases is
+`pip install git+https://github.com/protechtus/sextant`. Have your client installed first (Claude Code:
+`claude --version` prints a version); nothing here installs it. When a line fails, or you are on Git Bash or WSL, the
+notes for each line are under [Quickstart](#quickstart) below, with the full walk-through.
+
+**New to GitHub, or stuck on an error?** [New to GitHub? Start here](https://github.com/protechtus/sextant/blob/main/docs/NEW-TO-GITHUB.md)
+explains what Git, Python, pip and PATH are, checks each one with you, and lists the common error messages with their fix.
 
 **Who this is for:** people who use a terminal- or desktop-based MCP client --
 Claude Code, Claude Desktop, Cursor, Codex CLI, opencode, or any other MCP
@@ -62,7 +64,7 @@ machines; if that has never bothered you, the built-in is the right call.
 
 **Quick facts:**
 
-- 30 MCP tools -- memory read/write, hybrid search (keyword full-text search fused with local semantic embeddings), temporal knowledge graph, tickets, project state
+- 35 MCP tools -- memory read/write, hybrid search (keyword full-text search fused with local semantic embeddings), temporal knowledge graph, tickets, project state, a claims board for sessions working side by side
 - Local Brain -- a background task agent running on Ollama (a free local-model runtime; any OpenAI-compatible server works too) with a durable task queue, worker leases, and retries
 - Telegram bot for full mobile control; scheduled nightly memory-hygiene jobs
 - Session hooks for Claude Code (other clients get the same priming text from `sextant-session-start` to paste into their instructions file, and the MCP server tells every client's agent to search memory first): automatic priming at session start ([`deploy/session_start_hook.json`](https://github.com/protechtus/sextant/blob/main/deploy/session_start_hook.json) in the repository; a pip install gets the same entry from section 3 of `sextant setup` -- your identity notes, house rules, the clock and the current project's note injected before your first message, read-only, safe to enable immediately; facts saved with `sextant remember` come back through search, not through the hook) and summarization at session end ([`deploy/stop_hook.json`](https://github.com/protechtus/sextant/blob/main/deploy/stop_hook.json), likewise -- activates once `ATLAS_AUTONOMOUS=on` (or `ATLAS_SESSION_AUTONOMOUS=on`) reaches the hook process, which does not inherit your shell's variables: put `--env ATLAS_SESSION_AUTONOMOUS=on` on the hook command, as [GETTING-STARTED explains](https://github.com/protechtus/sextant/blob/main/docs/GETTING-STARTED.md#switching-the-stop-hook-on-and-testing-it-by-hand); inert until then, and the summary itself needs a reachable model: Ollama, or a provider key with `ATLAS_LOCAL_ONLY=off`)
@@ -110,6 +112,28 @@ restart the client, then `sextant verify`. Use the line `sextant setup` prints, 
 of your install. Files this README names under `deploy/`, and `constraints.txt`, live in the repository, not
 in the package: the hook entries come from section 3 of `sextant setup`, and the `docs/` links open on GitHub.
 To update later: `pip install -U sextant-ai`.
+
+**What the seven lines at the top do, and what to do when one fails:**
+
+- `py -3.12 -m venv .venv`: on Windows, any 3.11+ that `py --list` shows (`py -3.13`, `py -3.11`); macOS/Linux:
+  `python3 -m venv .venv` (3.11+).
+- `.venv\Scripts\Activate.ps1` is the PowerShell form; Git Bash: `. .venv/Scripts/activate`; macOS/Linux:
+  `. .venv/bin/activate`. Every NEW window needs this line again before `sextant` is found.
+- `pip --version`: STOP unless this names `.venv`: the venv or its activation failed (delete `.venv`, fix the line
+  above). PowerShell said "running scripts is disabled"? Run `Set-ExecutionPolicy -Scope Process RemoteSigned`
+  (this window only), then the Activate line again.
+- `pip install sextant-ai` is the released package; NOT `pip install sextant` (an unrelated project that takes over
+  the `sextant` command; from 0.1.1 on, `sextant-doctor` names the way back). It needs no Git.
+- `sextant setup` prints the registration line for your client (Claude Code, Codex, opencode): run it, then restart
+  the client. `sextant verify` proves the round-trip; your client is connected once the setup line has run.
+- For the newest build between releases, replace the install line with
+  `pip install git+https://github.com/protechtus/sextant`; over an installed release add `--force-reinstall --no-deps`
+  (main carries the release's version number, so pip otherwise answers "Requirement already satisfied" and installs
+  nothing). The `pip install git+...` form needs Git (`git --version`; "Cannot find command 'git'" means it is
+  missing or the window is older than the install). The newest build without Git:
+  `pip install https://github.com/protechtus/sextant/archive/refs/heads/main.zip`
+- In WSL, make the folder and its `.venv` in the Linux home (for example `~/sextant`), not under `/mnt/c`: on a
+  Windows drive the install takes about ten times as long and every command starts slowly.
 
 The rest of this section installs from a clone (the clone also gives you the docs and the test
 suite; `sextant verify` and `sextant setup` work in every kind of install). Two other
@@ -360,7 +384,7 @@ with every device syncing against it via [docs/HOWTO-sync.md](https://github.com
          v                v                  v
 +-----------------+ +----------------+ +------------------+
 |  Memory server  | |  Brain         | |  Telegram bot    |
-|  30 tools       | |  task queue +  | |  mobile control  |
+|  35 tools       | |  task queue +  | |  mobile control  |
 |  FTS5 search    | |  local models  | |                  |
 +--------+--------+ +-------+--------+ +--------+---------+
          |                  |                   |
@@ -479,6 +503,7 @@ client's settings with an earlier version changes:
 | `sextant-temporal` | `atlas-temporal` | the temporal knowledge graph (build, query) |
 | `sextant-db-backup` | `atlas-db-backup` | snapshots of the state databases |
 | `sextant-tickets` | `atlas-tickets` | the file-based ticket commands |
+| `sextant-claims` | `atlas-claims` | the claims board: who holds which files, between sessions working side by side |
 | `sextant-suggest-facts` | `atlas-suggest-facts` | propose facts from session logs for your review |
 | `sextant-contradiction-check` | `atlas-contradiction-check` | the nightly contradiction check |
 | `sextant-reflexion-loop` | `atlas-reflexion-loop` | the reflexion job (review proposals from past sessions) |
