@@ -25,6 +25,8 @@ import time
 from ._sdk import SDK_MAJOR as _SDK_MAJOR, FastMCP, new_server  # noqa: F401 (FastMCP kept for importers)
 
 from atlas_plus import activity as _activity
+from atlas_plus._envnames import spell_text as _spell  # a setting named in the user's spelling (AG142)
+from atlas_plus._next_step import doc as _doc  # a doc a pip install can open (AG142)
 
 log = logging.getLogger("atlas.mcp.server")
 
@@ -105,7 +107,7 @@ _MCP_TOKEN = os.environ.get("ATLAS_MCP_TOKEN", "")
 if _MCP_TOKEN != _MCP_TOKEN.strip():
     # A CRLF .env or EnvironmentFile leaves a newline on the token; the presented token is
     # stripped by auth.py, so the server could never be satisfied (MN3, pipeline sweep 2026-11-11).
-    log.warning("ATLAS_MCP_TOKEN carried leading or trailing whitespace; using the trimmed value")
+    log.warning(_spell("ATLAS_MCP_TOKEN carried leading or trailing whitespace; using the trimmed value"))
     _MCP_TOKEN = _MCP_TOKEN.strip()
 
 from .config import MEMORY_ROOT, MCP_PORT
@@ -139,8 +141,8 @@ def _instructions() -> str:
         if not _root.is_dir():
             shown = "".join(c if c >= " " else " " for c in str(_root))[:300]
             text += (f" WARNING: the memory root {shown!r} does not exist, so nothing can be stored or "
-                     "found. Tell the user to run sextant-init, or to add the ATLAS_WORKSPACE_ROOT "
-                     "variable to this server's registration (`sextant setup` prints it).")
+                     + _spell("found. Tell the user to run sextant-init, or to add the ATLAS_WORKSPACE_ROOT "
+                              "variable to this server's registration (`sextant setup` prints it)."))
     except OSError:
         pass
     return text
@@ -192,6 +194,44 @@ def _tool_limiter():
     return _TOOL_LIMITER
 
 
+def _is_failure(result) -> bool:
+    """A tool's dict result is a failure when it carries a non-empty `error` string.
+
+    A refusal that is an ANSWER stays a success on the wire: a claim refused because another
+    session holds the path (`refused: True`, with its holders). A search with no match and an
+    empty list carry no `error` key at all.
+    """
+    if not isinstance(result, dict) or result.get("refused") is True:
+        return False
+    err = result.get("error")
+    return isinstance(err, str) and bool(err.strip())
+
+
+def _flagged(name: str, result):
+    """The wire result of a failed tool call: the same content and structured content the SDK
+    builds for the dict today, byte for byte, with isError set (AG140 F5, sweep 42 AG142).
+
+    Only the registered (threaded) form calls this; the module-level function keeps returning
+    the dict, so the CLI, verify, the dashboard and the tests see no change.
+    """
+    if not _is_failure(result):
+        return result
+    try:
+        from mcp.types import CallToolResult
+        tool = mcp._tool_manager.get_tool(name)
+        converted = tool.fn_metadata.convert_result(result)
+        if isinstance(converted, CallToolResult):  # mcp 2.x
+            return converted.model_copy(update={"is_error": True})
+        if isinstance(converted, tuple) and len(converted) == 2:  # mcp 1.x, with an output schema
+            content, structured = converted
+        else:  # mcp 1.x, unstructured only
+            content, structured = converted, None
+        return CallToolResult(content=list(content), structuredContent=structured, isError=True)
+    except Exception:  # never let the flag cost the caller its answer
+        log.debug("could not flag the failed result of %s", name, exc_info=True)
+        return result
+
+
 def _recording_tool(*dargs, **dkwargs):
     register = _original_tool(*dargs, **dkwargs)
 
@@ -236,8 +276,9 @@ def _recording_tool(*dargs, **dkwargs):
             @functools.wraps(fn)
             async def _threaded(*args, **kwargs):
                 import anyio
-                return await anyio.to_thread.run_sync(
+                result = await anyio.to_thread.run_sync(
                     functools.partial(_wrapped, *args, **kwargs), limiter=_tool_limiter())
+                return _flagged(dkwargs.get("name") or fn.__name__, result)
 
             # FastMCP gets the threaded form; the module keeps the plain callable, so in-process
             # callers (the CLI, verify, the tests) call the tool as a function.
@@ -960,7 +1001,7 @@ def memory_health() -> dict:
     except Exception:  # noqa: BLE001
         pass
     if not exists:
-        health["hint"] = (
+        health["hint"] = _spell(
             "memory root does not exist -- run sextant-init, or check that "
             "ATLAS_MEMORY_ROOT (or ATLAS_WORKSPACE_ROOT) is visible to the MCP server process "
             "(`sextant setup` prints the `claude mcp add -e ...` registration with it baked in)"
@@ -1147,7 +1188,7 @@ def temporal_build_tool(source: str = "atlas") -> dict:
     """Rebuild or incrementally update the Sextant temporal graph index.
 
     Args:
-        source: 'atlas'    -- memory files + session logs (recommended).
+        source: 'atlas'    -- memory files + session logs (recommended; 'sextant' is the same).
                 'memory'   -- .memory/**/*.md only.
                 'sessions' -- .memory/sessions/ only.
                 'transcripts' -- Claude Code transcript files only.
@@ -1415,18 +1456,19 @@ class _HostHintMiddleware:
                 allowed = os.environ.get("ATLAS_MCP_ALLOWED_HOSTS", "").strip()
                 if allowed:
                     hint = (
-                        f"\nThis server's ATLAS_MCP_ALLOWED_HOSTS is `{allowed}`; the request named `{name or '?'}`. "
-                        "Add that name to the list (comma-separated) if it is yours, or set ATLAS_MCP_HOST=0.0.0.0 "
-                        "with no list to turn the Host check off behind the bearer token. See docs/CONFIGURATION.md.\n"
+                        _spell("\nThis server's ATLAS_MCP_ALLOWED_HOSTS is `") + f"{allowed}`; the request named `{name or '?'}`. "
+                        + _spell("Add that name to the list (comma-separated) if it is yours, or set ATLAS_MCP_HOST=0.0.0.0 "
+                                 "with no list to turn the Host check off behind the bearer token. See ")
+                        + _doc("CONFIGURATION.md") + ".\n"
                     ).encode("utf-8")
                 else:
-                    hint = (
+                    hint = _spell(  # `name` keeps only [A-Za-z0-9.-:[]] (above), so it never holds a setting name
                         "\nThis server accepts loopback Host headers only. Start it with "
                         f"ATLAS_MCP_ALLOWED_HOSTS={name or '<public name>'} (comma-separated names or IPs), or with "
                         "ATLAS_MCP_HOST=0.0.0.0 and no list to turn the Host check off behind the bearer token. "
-                        "See docs/CONFIGURATION.md.\n"
+                        f"See {_doc('CONFIGURATION.md')}.\n"
                     ).encode("utf-8")
-                log.warning("Invalid Host header %r: set ATLAS_MCP_ALLOWED_HOSTS (docs/CONFIGURATION.md)", host)
+                log.warning(_spell("Invalid Host header %r: set ATLAS_MCP_ALLOWED_HOSTS (") + _doc("CONFIGURATION.md") + ")", host)
                 message = {**message, "body": (message.get("body") or b"") + hint}
             await send(message)
 
@@ -1464,9 +1506,9 @@ def _make_auth_middleware(token: str):
                 # Brute-force cooldown: this IP tripped the lockout threshold. Block
                 # every request (even a now-correct token) until the window clears.
                 return Response(
-                    f"Too many failed attempts from this source. Try again in {int(remaining) + 1} s. "
-                    "Clients behind one NAT (Docker's bridge gateway included) share this counter; "
-                    "ATLAS_MCP_TRUSTED_PEERS=<ip or cidr> exempts a peer you own.",
+                    _spell(f"Too many failed attempts from this source. Try again in {int(remaining) + 1} s. "
+                           "Clients behind one NAT (Docker's bridge gateway included) share this counter; "
+                           "ATLAS_MCP_TRUSTED_PEERS=<ip or cidr> exempts a peer you own."),
                     status_code=429,
                     headers={"Retry-After": str(int(remaining) + 1)},
                 )
@@ -1480,7 +1522,7 @@ def _make_auth_middleware(token: str):
                 if not _trusted_local:
                     _record_auth_failure(ip, request.url.path)
                 return Response(
-                    "Unauthorized. Provide: Authorization: Bearer <ATLAS_MCP_TOKEN> (the server printed its token's fingerprint at startup; a shell-exported ATLAS_MCP_TOKEN overrides a .env value)",  # the fingerprint itself is an offline oracle for a weak token (AG44)
+                    _spell("Unauthorized. Provide: Authorization: Bearer <ATLAS_MCP_TOKEN> (the server printed its token's fingerprint at startup; a shell-exported ATLAS_MCP_TOKEN overrides a .env value)"),  # the fingerprint itself is an offline oracle for a weak token (AG44)
                     status_code=401,
                     headers={"WWW-Authenticate": "Bearer"},
                 )
@@ -1524,10 +1566,10 @@ def _build_http_app(token: str):
         asgi_app.add_middleware(middleware_cls)
         log.warning("HTTP auth: bearer token enabled; token fingerprint %s (sha256 prefix: compare with `sha256sum` of the token your clients hold)", _token_fingerprint())  # MN35: nothing said which token the container took
     else:
-        log.warning(
+        log.warning(_spell(
             "HTTP auth: ATLAS_MCP_TOKEN is NOT set. "
             "The server is unauthenticated. Do not expose via tunnel."
-        )
+        ))
         # /health lives in the auth middleware; keep it answering in --no-auth mode too
         # (wave-2 2026-11-10 live startup check: 404 after the SEC-01 fix).
         from starlette.middleware.base import BaseHTTPMiddleware
@@ -1563,9 +1605,9 @@ def _check_port_free(host: str) -> None:
         except (ConnectionRefusedError, TimeoutError, _socket.timeout):
             pass
     except OSError as exc:
-        log.error("cannot bind %s:%d (%s): another server, maybe another Sextant install, holds "
-                  "that port. Set ATLAS_MCP_PORT=<free port> for this install (its clients then "
-                  "use that port), or stop the other server.", host, MCP_PORT, exc)
+        log.error(_spell("cannot bind %s:%d (%s): another server, maybe another Sextant install, holds "
+                         "that port. Set ATLAS_MCP_PORT=<free port> for this install (its clients then "
+                         "use that port), or stop the other server."), host, MCP_PORT, exc)
         raise SystemExit(3)
 
 
@@ -1582,7 +1624,7 @@ def main() -> None:
 
     from atlas_plus.branding import product
     if any(a.split("=", 1)[0] in ("--port", "--host") for a in sys.argv[1:]):
-        print("--port and --host are not options here: set ATLAS_MCP_PORT=<n> and ATLAS_MCP_HOST=<addr> in the environment.", file=sys.stderr)  # MN66, the sibling of the web hint
+        print(_spell("--port and --host are not options here: set ATLAS_MCP_PORT=<n> and ATLAS_MCP_HOST=<addr> in the environment."), file=sys.stderr)  # MN66, the sibling of the web hint
         raise SystemExit(2)
     from atlas_plus import _next_step  # usage errors name --help (LES-054)
     parser = _next_step.ArgumentParser(description=f"{product()} MCP memory server")
@@ -1613,10 +1655,10 @@ def main() -> None:
     token = _MCP_TOKEN
     from atlas_plus import _next_step
     if token and len(token) < _next_step.KEY_MIN_LEN and not args.no_auth:  # --no-auth ignores the token entirely
-        log.error("ATLAS_MCP_TOKEN is only %d characters (it needs at least %d); refusing to start.",
+        log.error(_spell("ATLAS_MCP_TOKEN is only %d characters (it needs at least %d); refusing to start."),
                   len(token), _next_step.KEY_MIN_LEN)
-        print(_next_step.key_setup_lines("ATLAS_MCP_TOKEN", headline=f"ATLAS_MCP_TOKEN needs at least "
-                                         f"{_next_step.KEY_MIN_LEN} characters (it has {len(token)})"),
+        print(_next_step.key_setup_lines(_spell("ATLAS_MCP_TOKEN"), headline=_spell("ATLAS_MCP_TOKEN") + " needs at least "
+                                         + f"{_next_step.KEY_MIN_LEN} characters (it has {len(token)})"),
               file=sys.stderr)  # (AG106; one minimum for the three servers, SEX-051 F5)
         raise SystemExit(1)
     if not token and not args.no_auth:
@@ -1624,11 +1666,12 @@ def main() -> None:
         log.error("Refusing to start HTTP mode without auth.")
         # The key command goes to stderr outside the log record, one command per line: through the
         # log handler it folded at 80 columns inside a path and could not be copied (MN90, SEX-048).
-        print(_next_step.key_setup_lines("ATLAS_MCP_TOKEN", "re-run (or use --no-auth for local development only)"),
+        print(_next_step.key_setup_lines(_spell("ATLAS_MCP_TOKEN"), "re-run (or use --no-auth for local development only)"),
               file=sys.stderr)
         # Most people who type this want a client connected (AG102).
         print(f"Next: an MCP client starts this server itself over stdio: {_next_step.command('setup')} prints "
-              "the line that registers it. Serving HTTP needs ATLAS_MCP_TOKEN (docs/HOWTO-self-hosting.md).",
+              + _spell("the line that registers it. Serving HTTP needs ATLAS_MCP_TOKEN (")
+              + _doc("HOWTO-self-hosting.md") + ").",
               file=sys.stderr)
         raise SystemExit(1)
 
@@ -1638,10 +1681,10 @@ def main() -> None:
         # serves, with no middleware, and only ever on loopback.
         host = os.environ.get("ATLAS_MCP_HOST", "127.0.0.1").strip() or "127.0.0.1"
         if os.environ.get("ATLAS_MCP_ALLOWED_HOSTS", "").strip():
-            log.error("--no-auth cannot be combined with ATLAS_MCP_ALLOWED_HOSTS: an unauthenticated server stays loopback-only (unset the list, or set a token).")
+            log.error(_spell("--no-auth cannot be combined with ATLAS_MCP_ALLOWED_HOSTS: an unauthenticated server stays loopback-only (unset the list, or set a token)."))
             sys.exit(1)
         if host not in ("127.0.0.1", "localhost", "::1"):
-            log.error("--no-auth requires a loopback bind; ATLAS_MCP_HOST=%r refused.", host)
+            log.error(_spell("--no-auth requires a loopback bind; ATLAS_MCP_HOST=%r refused."), host)
             raise SystemExit(1)
         log.warning("--no-auth: running without bearer token. Local only.")
         _run_http_with_auth("")

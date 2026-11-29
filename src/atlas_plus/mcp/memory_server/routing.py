@@ -194,7 +194,9 @@ def _read_note_strict(target: Path) -> str:
     raw = target.read_bytes()
     if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
         return raw.decode("utf-16").replace("\r\n", "\n").replace("\r", "\n")
-    return raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+    # utf-8-sig: a BOM note kept its BOM through memory_remember while memory_confirm dropped it
+    # (AG140 F9); now every writer saves it without one and says so in `converted` (AG142).
+    return raw.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
 
 
 def has_frontmatter(raw: str) -> bool:

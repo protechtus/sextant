@@ -3330,3 +3330,183 @@ def test_g27_self_test_flags_planted_offenders():
     )
     assert _g27_hits(planted) == [(2, "show", "p.read_bytes()"), (4, "show2", "raw")]
     assert _g27_hits("def f(:\n") == []
+
+
+# ----------------------------------------------------------------------------------------------
+# LES-G28  a user-reaching message that names an ATLAS_<NAME> setting goes through
+#   atlas_plus._envnames.spell_text / spelled (SEX-043, AG139, AG142)
+#
+# A user who typed SEXTANT_MEMORY_ROOT was told to "set ATLAS_MEMORY_ROOT". A string constant that
+# names `ATLAS_<NAME>` and is handed to a printing or refusing call (print, a console's print, echo,
+# a log call, SystemExit, an exception, an HTTP Response) must sit inside a spell_text / spelled /
+# _spell call. BASELINE_G28 holds today's remaining sites as (file, function, setting name); it only
+# shrinks. Rows for files locked this sweep carry the reason "locked 2026-11-29".
+# ----------------------------------------------------------------------------------------------
+import re as _g28_re
+
+_G28_NAME = _g28_re.compile(r"(?<![A-Za-z0-9_])ATLAS_[A-Z][A-Z0-9_]*[A-Z0-9]")
+_G28_SINKS = {"print", "echo", "secho", "warning", "error", "info", "critical", "exception", "warn",
+              "SystemExit", "Response", "JSONResponse", "PlainTextResponse", "HTMLResponse", "HTTPException",
+              "Exit", "BadParameter", "UsageError", "fail"}
+_G28_SPELLERS = {"spell_text", "spelled", "_spell", "_spelled"}
+_G28_READS = {"get", "getenv", "env_int", "env_bool", "env_float", "pop", "setdefault", "env_str"}
+
+
+def _g28_callee(node) -> str:
+    f = node.func
+    return f.attr if isinstance(f, _g26_ast.Attribute) else (f.id if isinstance(f, _g26_ast.Name) else "")
+
+
+def _g28_is_sink(name: str) -> bool:
+    return name in _G28_SINKS or name.endswith("Error") or name.endswith("Exception")
+
+
+def _g28_hits(text: str) -> list:
+    """(line, function, setting name) of every ATLAS_<NAME> in a string handed to a sink, unspelled."""
+    try:
+        tree = _g26_ast.parse(text)
+    except SyntaxError:
+        return []
+    out = []
+
+    def strings(node, spelled):
+        if isinstance(node, _g26_ast.Call) and _g28_callee(node) in _G28_READS:
+            return  # os.environ.get("ATLAS_X") inside a message reads a value, it names nothing
+        if isinstance(node, _g26_ast.Call) and _g28_callee(node) in _G28_SPELLERS:
+            spelled = True
+        if isinstance(node, _g26_ast.Constant) and isinstance(node.value, str) and not spelled:
+            for m in _G28_NAME.finditer(node.value):
+                yield node.lineno, m.group(0)
+        for child in _g26_ast.iter_child_nodes(node):
+            yield from strings(child, spelled)
+
+    def visit(node, fn):
+        for child in _g26_ast.iter_child_nodes(node):
+            name = fn
+            if isinstance(child, (_g26_ast.FunctionDef, _g26_ast.AsyncFunctionDef)):
+                name = child.name
+            if isinstance(child, _g26_ast.Call) and _g28_is_sink(_g28_callee(child)):
+                for arg in list(child.args) + [k.value for k in child.keywords]:
+                    for lineno, setting in strings(arg, False):
+                        out.append((lineno, fn, setting))
+            visit(child, name)
+
+    visit(tree, "<module>")
+    return sorted(set(out))
+
+
+def _g28_scan():
+    excl = _g26_excluded()
+    seen, hits = set(), {}
+    for p in sorted((_G26_REPO / "src" / "atlas_plus").rglob("*.py")):
+        rel = p.relative_to(_G26_REPO).as_posix()
+        if not _g26_shipped(rel, excl):
+            continue
+        seen.add(rel)
+        for lineno, fn, setting in _g28_hits(p.read_text(encoding="utf-8")):
+            hits.setdefault((rel, fn, setting), []).append(lineno)
+    return hits, seen
+
+
+# Today's remaining sites (AG142 inventory, 2026-11-29). ONLY SHRINKS: a fixed site's row is deleted.
+BASELINE_G28: dict[tuple[str, str, str], str] = {
+    ('src/atlas_plus/autonomous.py', 'require_autonomous_writes', 'ATLAS_AUTONOMOUS'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/autonomous.py', 'require_session_write', 'ATLAS_AUTONOMOUS'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/autonomous.py', 'require_session_write', 'ATLAS_SESSION_AUTONOMOUS'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/autonomous.py', 'require_write', 'ATLAS_INTERACTIVE_WRITES'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/backup.py', 'now', 'ATLAS_RCLONE_REMOTE'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/backup.py', 'now', 'ATLAS_RCLONE_ROOT'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/backup.py', 'verify', 'ATLAS_RCLONE_REMOTE'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/brain/cli.py', '_approve_fact', 'ATLAS_AUTONOMOUS'): 'locked 2026-11-29',
+    ('src/atlas_plus/brain/cli.py', '_save_fact', 'ATLAS_AUTONOMOUS'): 'locked 2026-11-29',
+    ('src/atlas_plus/brain/cli.py', '_show_digest', 'ATLAS_DIGEST_RESULTS'): 'locked 2026-11-29',
+    ('src/atlas_plus/brain/cli.py', '_show_plan', 'ATLAS_TICKET_DISPATCH'): 'locked 2026-11-29',
+    ('src/atlas_plus/brain/executors.py', 'enable_gatekeeper_if_configured', 'ATLAS_BRAIN_GATEKEEPER'): 'locked 2026-11-29',
+    ('src/atlas_plus/brain/research.py', '_apply_quality_gate', 'ATLAS_RESEARCH_MIN_WORDS'): 'locked 2026-11-29',
+    ('src/atlas_plus/brain/scheduler.py', '_schedule_catchup', 'ATLAS_SCHEDULER_CATCHUP'): 'locked 2026-11-29',
+    ('src/atlas_plus/brain/server.py', '_auth_middleware', 'ATLAS_BRAIN_API_KEY'): 'locked 2026-11-29',
+    ('src/atlas_plus/brain/server.py', 'main', 'ATLAS_BRAIN_API_KEY'): 'locked 2026-11-29',
+    ('src/atlas_plus/brain/server.py', 'main', 'ATLAS_BRAIN_HOST'): 'locked 2026-11-29',
+    ('src/atlas_plus/brain/spend.py', 'price_table', 'ATLAS_MODEL_PRICES'): 'locked 2026-11-29',
+    ('src/atlas_plus/cli.py', '_overview', 'ATLAS_WORKSPACE_ROOT'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/cli.py', 'cmd_serve', 'ATLAS_WEB_API_KEY'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/coord/cli.py', 'cmd_whoami', 'ATLAS_SESSION_NAME'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/curation/cli.py', 'cmd_contradictions', 'ATLAS_LOCAL_ONLY'): 'locked 2026-11-29',
+    ('src/atlas_plus/curation/cli.py', 'cmd_contradictions', 'ATLAS_OLLAMA_URL'): 'locked 2026-11-29',
+    ('src/atlas_plus/curation/cli.py', 'cmd_duplicates', 'ATLAS_DUPLICATES_BUDGET_SECONDS'): 'locked 2026-11-29',
+    ('src/atlas_plus/curation/cli.py', 'cmd_duplicates', 'ATLAS_DUPLICATES_EXACT'): 'locked 2026-11-29',
+    ('src/atlas_plus/curation/nightly_contradiction_check.py', 'main', 'ATLAS_AUTONOMOUS'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/curation/reflexion_loop.py', 'main', 'ATLAS_AUTONOMOUS'): 'locked 2026-11-29',
+    ('src/atlas_plus/init_cmd.py', 'run_init', 'ATLAS_STATE_DIR'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/intake/engine.py', 'source_dir', 'ATLAS_INTAKE_DIR'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/llm/__init__.py', 'get_provider', 'ATLAS_LOCAL_ONLY'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/mcp/memory_server/embeddings.py', '__init__', 'ATLAS_EMBED_URL'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/ntfy/inbound.py', 'main', 'ATLAS_NTFY_CMD_SECRET'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/ntfy/inbound.py', 'main', 'ATLAS_NTFY_CMD_TOPIC'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/ntfy/inbound.py', 'main', 'ATLAS_NTFY_TOPIC'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/paths.py', 'workspace_root', 'ATLAS_WORKSPACE_ROOT'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/roundtrip.py', 'rpc', 'ATLAS_MCP_HOST'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/roundtrip.py', 'rpc', 'ATLAS_VERIFY_TIMEOUT'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/summarizer/cli.py', 'main', 'ATLAS_AUTONOMOUS'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/summarizer/cli.py', 'main', 'ATLAS_SESSION_AUTONOMOUS'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/summarizer/cli.py', 'main', 'ATLAS_SUMMARIZER_MODEL'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/summarizer/hook_entry.py', 'main', 'ATLAS_SESSION_AUTONOMOUS'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/summarizer/hook_entry.py', 'main', 'ATLAS_SUMMARIZER_DRY_RUN'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/summarizer/providers.py', '_call_claude', 'ATLAS_LOCAL_ONLY'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/summarizer/providers.py', '_call_ollama', 'ATLAS_SUMMARIZER_MODEL'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/summarizer/renderer.py', 'write_outputs', 'ATLAS_AUTONOMOUS'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/summarizer/renderer.py', 'write_outputs', 'ATLAS_SESSION_AUTONOMOUS'): 'open 2026-11-29: the next lane wraps it in spell_text',
+    ('src/atlas_plus/telegram/bot.py', 'main', 'ATLAS_BRAIN_URL'): 'locked 2026-11-29',
+    ('src/atlas_plus/telegram/bot.py', 'main', 'ATLAS_TELEGRAM_ALLOWED_USERS'): 'locked 2026-11-29',
+    ('src/atlas_plus/telegram/bot.py', 'main', 'ATLAS_TELEGRAM_BOT_TOKEN'): 'locked 2026-11-29',
+    ('src/atlas_plus/web/app.py', '_check_auth', 'ATLAS_WEB_API_KEY'): 'locked 2026-11-29',
+    ('src/atlas_plus/web/app.py', '_do_suggest', 'ATLAS_AUTONOMOUS'): 'locked 2026-11-29',
+    ('src/atlas_plus/web/app.py', '_task_poll_loop', 'ATLAS_BRAIN_API_KEY'): 'locked 2026-11-29',
+    ('src/atlas_plus/web/app.py', '_task_poll_loop', 'ATLAS_BRAIN_URL'): 'locked 2026-11-29',
+    ('src/atlas_plus/web/app.py', 'agents_html', 'ATLAS_BRAIN_URL'): 'locked 2026-11-29',
+    ('src/atlas_plus/web/app.py', 'chat_history', 'ATLAS_BRAIN_URL'): 'locked 2026-11-29',
+    ('src/atlas_plus/web/app.py', 'main', 'ATLAS_WEB_API_KEY'): 'locked 2026-11-29',
+    ('src/atlas_plus/web/app.py', 'main', 'ATLAS_WEB_HOST'): 'locked 2026-11-29',
+    ('src/atlas_plus/web/app.py', 'main', 'ATLAS_WEB_PORT'): 'locked 2026-11-29',
+    ('src/atlas_plus/web/app.py', 'memory_suggest_facts', 'ATLAS_AUTONOMOUS'): 'locked 2026-11-29',
+    ('src/atlas_plus/web/app.py', 'routing_stats_panel', 'ATLAS_BRAIN_URL'): 'locked 2026-11-29',
+    ('src/atlas_plus/web/app.py', 'session_expired_page', 'ATLAS_WEB_API_KEY'): 'locked 2026-11-29',
+}
+
+
+def test_g28_setting_names_in_messages_follow_the_users_spelling():
+    for key, why in BASELINE_G28.items():
+        assert why.strip(), f"BASELINE_G28 {key} needs its reason"
+    hits, seen = _g28_scan()
+    offenders = [f"{rel}:{lines[0]} in {fn}(): names {setting} in a message without spell_text"
+                 for (rel, fn, setting), lines in sorted(hits.items()) if (rel, fn, setting) not in BASELINE_G28]
+    stale = [f"{k}" for k in sorted(BASELINE_G28) if k[0] in seen and k not in hits]
+    assert not offenders, (
+        "LES-G28: a printed, logged, raised or returned message names an ATLAS_ setting in the old spelling "
+        "only; a user who typed SEXTANT_<NAME> is told a name they never set. Wrap the literal in "
+        "atlas_plus._envnames.spell_text(...) (or spelled(name) for a bare name):\n  " + "\n  ".join(offenders))
+    assert not stale, "LES-G28: rows whose site is gone (delete them; BASELINE_G28 only shrinks):\n  " + "\n  ".join(stale)
+
+
+def test_g28_self_test_flags_planted_offenders():
+    planted = (
+        "import os, logging\n"
+        "log = logging.getLogger('x')\n"
+        "def a():\n"
+        "    print('set ATLAS_MEMORY_ROOT first')\n"                        # 4 offender
+        "def b():\n"
+        "    raise SystemExit(f'no hub: set ATLAS_SYNC_HUB ({1})')\n"       # 6 offender (f-string part)
+        "def c():\n"
+        "    log.warning('ATLAS_MCP_TOKEN is short')\n"                      # 8 offender
+        "def d():\n"
+        "    print(spell_text('set ATLAS_MEMORY_ROOT first'))\n"            # 10 spelled: fine
+        "def e():\n"
+        "    print(os.environ.get('ATLAS_MEMORY_ROOT', ''))\n"              # 12 a read: fine
+        "def f():\n"
+        "    raise ValueError('ATLAS_STATE_DIR' + _spell(' ATLAS_X1'))\n"   # 14 left part offender only
+        "def g():\n"
+        "    x = 'ATLAS_NOT_PRINTED'\n"                                       # 16 not handed to a sink: fine
+    )
+    assert _g28_hits(planted) == [(4, "a", "ATLAS_MEMORY_ROOT"), (6, "b", "ATLAS_SYNC_HUB"),
+                                  (8, "c", "ATLAS_MCP_TOKEN"), (14, "f", "ATLAS_STATE_DIR")]
+    assert _g28_hits("def f(:\n") == []

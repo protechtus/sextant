@@ -11,6 +11,7 @@ HTTP pairing route by design (design doc F3).
 from __future__ import annotations
 
 from atlas_plus._next_step import doc as _doc  # a doc a pip install can open (AG140)
+from atlas_plus._envnames import spell_text as _spell  # settings named in the user's spelling (AG142)
 import argparse
 import json
 import os
@@ -25,9 +26,9 @@ def _hub_args(args: argparse.Namespace) -> tuple[str, str]:
     hub = args.hub or os.environ.get("ATLAS_SYNC_HUB", "")
     token = args.token or os.environ.get("ATLAS_SYNC_DEVICE_TOKEN", "")
     if not hub:
-        raise SystemExit("no hub URL: pass --hub or set ATLAS_SYNC_HUB")
+        raise SystemExit(_spell("no hub URL: pass --hub or set ATLAS_SYNC_HUB"))
     if not token:
-        raise SystemExit("no device token: pass --token or set ATLAS_SYNC_DEVICE_TOKEN")
+        raise SystemExit(_spell("no device token: pass --token or set ATLAS_SYNC_DEVICE_TOKEN"))
     return hub, token
 
 
@@ -72,11 +73,11 @@ def cmd_pair(args: argparse.Namespace) -> int:
         return 1
     store.audit("paired", device=device.name, kind=device.kind, scope=device.scope)
     print(f"paired {device.kind} '{device.name}' (id {device.device_id})")
-    print("token (SHOWN ONCE, store it in the device's env as ATLAS_SYNC_DEVICE_TOKEN):")
+    print(_spell("token (SHOWN ONCE, store it in the device's env as ATLAS_SYNC_DEVICE_TOKEN):"))
     print(f"  {token}")
-    print("on the device, set it together with this hub's address (ATLAS_SYNC_HUB), for example:")
-    print("  PowerShell:  setx ATLAS_SYNC_DEVICE_TOKEN \"<the token>\"; setx ATLAS_SYNC_HUB \"http://<this hub>:<port>\"")
-    print("  bash/zsh:    export ATLAS_SYNC_DEVICE_TOKEN='<the token>' ATLAS_SYNC_HUB='http://<this hub>:<port>'")
+    print(_spell("on the device, set it together with this hub's address (ATLAS_SYNC_HUB), for example:"))
+    print(_spell("  PowerShell:  setx ATLAS_SYNC_DEVICE_TOKEN \"<the token>\"; setx ATLAS_SYNC_HUB \"http://<this hub>:<port>\""))
+    print(_spell("  bash/zsh:    export ATLAS_SYNC_DEVICE_TOKEN='<the token>' ATLAS_SYNC_HUB='http://<this hub>:<port>'"))
     print("  (setx applies to NEW terminals; add the export line to ~/.bashrc or ~/.zshrc to keep it)")
     if device.kind == "peer":
         print(f"peer allowlist: {', '.join(device.prefixes)}")
@@ -155,12 +156,12 @@ def cmd_status(args: argparse.Namespace) -> int:
         last = base.get("generated_utc", "never")
         print(f"  hub: {hub} (last completed sync with it: {last})")
         if rows:  # the hub's own shell has ATLAS_SYNC_HUB set: it read as if the hub synced with itself
-            print("  (ATLAS_SYNC_HUB is set in this shell, so this machine is also a device of that hub)")
+            print(_spell("  (ATLAS_SYNC_HUB is set in this shell, so this machine is also a device of that hub)"))
         if _plain_http_remote(hub):  # status said nothing about an http:// hub address (SEX-023)
             print("  WARNING: the hub address is plain http:// to another machine: the token and your notes "
                   f"travel unencrypted (use https://, a tunnel or a VPN; {_doc('HOWTO-sync.md')})")
     if not rows and not hub:
-        print("  role: not paired as a hub, no hub configured (ATLAS_SYNC_HUB)")
+        print(_spell("  role: not paired as a hub, no hub configured (ATLAS_SYNC_HUB)"))
     conflicts = root / "_atlas" / "sync-conflicts"
     pending = sum(1 for p in conflicts.rglob("*") if p.is_file() and not p.name.endswith(".meta.json")) if conflicts.exists() else 0
     if pending:

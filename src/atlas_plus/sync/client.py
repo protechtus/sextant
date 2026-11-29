@@ -18,6 +18,7 @@ from typing import Sequence
 import httpx
 
 from atlas_plus.sync import apply, manifest, policy, store
+from atlas_plus._envnames import spell_text as _spell  # settings named in the user's spelling (AG142)
 
 
 class SyncClientError(Exception):
@@ -42,15 +43,15 @@ def token_rejected() -> str:
     """401 from the hub: the next step, not only the verdict (MN92 F6)."""
     c = _sync_cmd()
     return (f"unauthorized: token rejected by hub (revoked or mistyped?): on the hub run `{c} revoke <name>` "
-            f"(if that name is paired) and `{c} pair <name>`, then set ATLAS_SYNC_DEVICE_TOKEN on this device "
-            "to the new token")
+            + _spell(f"(if that name is paired) and `{c} pair <name>`, then set ATLAS_SYNC_DEVICE_TOKEN on this device "
+                     "to the new token"))
 
 
 def _auth_stopped() -> str:
     c = _sync_cmd()
     return ("the hub rejected this device's token (revoked, or a new pairing): sync stopped. On the hub run "
             f"`{c} revoke <name>` (if that name is paired) and `{c} pair <name>`, then set "
-            "ATLAS_SYNC_DEVICE_TOKEN on this device to the new token")
+            + _spell("ATLAS_SYNC_DEVICE_TOKEN on this device to the new token"))
 
 
 def hub_gone_line(why: str, not_transferred: int, unknown: int, done: int) -> str:
@@ -245,20 +246,20 @@ def _check_hub_url(base_url: str) -> None:
         # MN82: a pasted space or quotes became `http://%20http://...` advice
         raise SyncClientError(
             f"the hub address {raw!r} has spaces or quotes around it: use {raw.strip().strip(chr(34) + chr(39)).strip()} "
-            "(set it with --hub or ATLAS_SYNC_HUB, without quotes inside the value)")
+            + _spell("(set it with --hub or ATLAS_SYNC_HUB, without quotes inside the value)"))
     if _re.match(r"(?i)https?(?::/?(?!/)|//)", raw) and "://" not in raw:
         # `http//host`, `https:/host`: a misspelt scheme, not a missing one (MN82)
         rest = _re.sub(r"(?i)^https?:?/{0,2}", "", raw)
         scheme_word = "https" if raw.lower().startswith("https") else "http"
         raise SyncClientError(
             f"the hub address {raw!r} has a misspelt scheme: use {scheme_word}://{rest} "
-            "(set it with --hub or ATLAS_SYNC_HUB)")
+            + _spell("(set it with --hub or ATLAS_SYNC_HUB)"))
     scheme = urlsplit(base_url).scheme.lower() if "://" in base_url else ""
     if scheme not in ("http", "https"):
         shown = base_url.split("://", 1)[-1] if scheme else base_url
         raise SyncClientError(
             f"the hub address {base_url!r} needs http:// or https:// in front: use http://{shown} "
-            "(or https://... when a TLS proxy fronts the hub); set it with --hub or ATLAS_SYNC_HUB")
+            + _spell("(or https://... when a TLS proxy fronts the hub); set it with --hub or ATLAS_SYNC_HUB"))
 
 
 def _pending_parked(root: Path) -> set[str]:
@@ -417,7 +418,7 @@ class SyncClient:
         if isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout)):
             return SyncClientError(
                 f"no hub answering at {self._hub_label()} -- is `sextant-sync serve` running there, "
-                f"and is ATLAS_SYNC_HUB / --hub the right address?"
+                + _spell("and is ATLAS_SYNC_HUB / --hub the right address?")
             )
         if isinstance(exc, httpx.TimeoutException):
             return SyncClientError(f"{verb} {path}: {self._timeout_why(exc)}")
@@ -427,7 +428,7 @@ class SyncClient:
         """A timeout says what ran out and which setting raises it (MN99 F5: it read 'stopped answering')."""
         _lim = f"within {self._timeout:g} s " if self._timeout else ""
         return (f"{self._hub_label()} did not answer {_lim}({type(exc).__name__}): a slow link or a busy hub; "
-                "ATLAS_SYNC_TIMEOUT sets the limit in seconds")
+                + _spell("ATLAS_SYNC_TIMEOUT sets the limit in seconds"))
 
     def _get(self, path: str, **kwargs) -> httpx.Response:
         try:
@@ -576,7 +577,7 @@ class SyncClient:
             raise SyncClientError(
                 "the hub pairs this system as a federation PEER (or did not say how it pairs "
                 "it); declare what may leave this system with --share <prefix> (repeatable) "
-                "or ATLAS_SYNC_SHARE before syncing -- nothing was sent"
+                + _spell("or ATLAS_SYNC_SHARE before syncing -- nothing was sent")
             )
         local = manifest.build_manifest(root, local_policy)
         local["files"] = {k: v for k, v in local["files"].items()

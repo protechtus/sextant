@@ -142,7 +142,7 @@ jobs:
       - name: MCP and round-trip tests on SDK 1.x
         shell: bash
         run: |
-          python -m pytest tests/test_mcp*.py tests/test_ag109.py tests/test_ag114.py -q
+          python -m pytest tests/test_mcp*.py tests/test_ag109.py tests/test_ag114.py tests/test_ag142_iserror.py -q
           python -m pytest tests/test_ag102.py tests/test_mn78_follow.py tests/test_sex047_row7.py -q -k "roundtrip or round_trip or verify"
 
   # Dependency CVEs: GATING since 2026-09-25 -- the tree audited clean

@@ -40,9 +40,9 @@ def test_upgrade_names_the_upgrade_line_like_update(monkeypatch, capsys):
 
     rc = _run_cli(monkeypatch, ["sextant", "upgrade"])
     out, err = capsys.readouterr()
-    flat = " ".join(err.split())
-    assert rc == 2 and out.strip() == ""
-    assert "No such command 'upgrade'" in flat
+    flat = " ".join(out.split())
+    # AG142 (MN101 F4): the answer the docs promise, on stdout, exit 0, no "No such command".
+    assert rc == 0 and "No such command" not in flat + err
     assert "To upgrade the package:" in flat
     assert " ".join(_next_step.upgrade_line().split()) in flat
 
@@ -51,6 +51,7 @@ def test_upgrade_with_arguments_still_redirects(monkeypatch, capsys):
     rc = _run_cli(monkeypatch, ["sextant", "upgrade", "--pre"])
     err = " ".join(capsys.readouterr().err.split())
     assert rc == 2 and "To upgrade the package:" in err and "--pre" in err
+    assert "No such command" not in err and "takes no arguments" in err
 
 
 @pytest.fixture

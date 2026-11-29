@@ -34,7 +34,23 @@ from atlas_plus._console import utf8_stdout_when_piped as _utf8_when_piped
 _utf8_when_piped()  # captured output keeps non-ASCII paths intact (AG1, pipeline sweep 2026-11-11)
 from atlas_plus import paths as atlas_paths
 
+class _RedirectAwareGroup(typer.core.TyperGroup):
+    """Typo hints offer real commands only: `sextant uprade` was "Did you mean 'upgrade', 'update'?",
+    two hidden redirect words that answer with a pointer, not a command (MN101 F4, AG142)."""
+
+    def resolve_command(self, ctx, args):
+        if not args or args[0] in self.commands:
+            return super().resolve_command(ctx, args)
+        hidden = [n for n in _REDIRECTS if getattr(self.commands.get(n), "hidden", False)]
+        saved = {n: self.commands.pop(n) for n in hidden}
+        try:
+            return super().resolve_command(ctx, args)
+        finally:
+            self.commands.update(saved)
+
+
 app = _SextantTyper(
+    cls=_RedirectAwareGroup,
     help="Umbrella command: version, overview, and discovery of the whole command family.",
     epilog="New here? Run `sextant` with no arguments for the three first steps; `sextant doctor` checks the "
            "install. Docs: https://github.com/protechtus/sextant/blob/main/docs/GETTING-STARTED.md",
@@ -156,10 +172,11 @@ def _overview() -> None:
     # The clone's docs/, found from the package (an editable install), not from the current
     # directory: a package user inside some other project's `docs/` was pointed at that (AG7).
     _clone_docs = _P(__file__).resolve().parents[2] / "docs"
+    from atlas_plus._next_step import doc as _doc  # one rule for every doc a message names (AG140, AG142)
     if (_clone_docs / "GETTING-STARTED.md").exists():  # a package install has no docs/ under any prefix (AG30)
-        console.print("  docs        : docs/GETTING-STARTED.md | docs/USAGE.md | docs/CONFIGURATION.md")
+        console.print(f"  docs        : {_doc('GETTING-STARTED.md')} | {_doc('USAGE.md')} | {_doc('CONFIGURATION.md')}")
     else:
-        console.print("  docs        : https://github.com/protechtus/sextant/blob/main/docs/GETTING-STARTED.md (USAGE.md, CONFIGURATION.md beside it)")
+        console.print(f"  docs        : {_doc('GETTING-STARTED.md')} (USAGE.md, CONFIGURATION.md beside it)")
 
 
 @app.callback()
@@ -936,8 +953,15 @@ def _make_redirect(name: str, sentence: str):
         if "{upgrade}" in _text:
             from atlas_plus._next_step import upgrade_line
             _text = _text.replace("{upgrade}", upgrade_line())
+        if name == "upgrade" and not _extra:
+            # GETTING-STARTED: "`sextant upgrade` prints the line that fits how your copy was installed".
+            # It is that answer, not a refusal: stdout, exit 0 (MN101 F4, AG142).
+            print(_text)
+            raise typer.Exit(0)
         # stderr, like every other refusal: exit 2 with the reason on stdout was missed by scripts (AG102)
-        _err_console().print(f"[yellow]No such command '{name}'.[/yellow] {_text}" + (f" (you typed: {name} {_extra[:80]})" if _extra else ""))
+        _head = (f"`sextant {name}` takes no arguments." if name == "upgrade"
+                 else f"No such command '{name}'.")
+        _err_console().print(f"[yellow]{_head}[/yellow] {_text}" + (f" (you typed: {name} {_extra[:80]})" if _extra else ""))
         raise typer.Exit(2)
     _redirect.__name__ = f"_redirect_{name}"
     _redirect.__doc__ = sentence.replace("{upgrade}", "`pip install -U sextant-ai`")

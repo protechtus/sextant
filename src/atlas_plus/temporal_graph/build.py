@@ -38,7 +38,7 @@ def build_temporal_graph(source: str = "atlas", graph_root: Optional[Path] = Non
         totals["facts_invalidated"] += result.get("facts_invalidated", 0)
         totals["warnings"].extend(result.get("warnings", []))
 
-    if source == "atlas":
+    if source in ("atlas", "sextant"):  # `sextant` names the same source as `atlas` (SEX-043, AG142)
         _run(lambda: MemoryMarkdownSource().ingest(provider, manifest))
         _run(lambda: SessionLogSource().ingest(provider, manifest))
     elif source == "memory":
@@ -57,7 +57,7 @@ def build_temporal_graph(source: str = "atlas", graph_root: Optional[Path] = Non
     elif source == "fixtures":
         _run(lambda: FixtureSource(ATLAS_PHASE4_FIXTURE).ingest(provider, manifest))
     else:
-        return {"error": f"Unknown source {source!r}. Valid: atlas, memory, sessions, transcripts, mining, all, fixtures"}
+        return {"error": f"Unknown source {source!r}. Valid: atlas (or sextant), memory, sessions, transcripts, mining, all, fixtures"}
 
     # Append-only upserts leave superseded lines behind; compact after every
     # build so load cost stays proportional to live data (threshold-gated,

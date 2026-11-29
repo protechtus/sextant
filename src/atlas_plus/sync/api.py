@@ -17,6 +17,7 @@ means every request is 401 and serving is safe by construction.
 from __future__ import annotations
 
 from atlas_plus._next_step import doc as _doc  # a doc a pip install can open (AG140)
+from atlas_plus._envnames import spell_text as _spell  # settings named in the user's spelling (AG142)
 import hashlib
 import base64
 import binascii
@@ -80,6 +81,69 @@ def _cached_full_manifest(root: Path) -> dict:
         path=str(root), expires=now + _manifest_ttl(), manifest=built
     )
     return built
+
+
+# A client that stops sending in the middle of a body (laptop asleep, NAT entry gone, no FIN) held a
+# hub request open for good, with nothing in the log (SEX-053, MN99 F1). Every body is read whole
+# before any route runs; each wait for the next piece is bounded by ATLAS_SYNC_BODY_TIMEOUT.
+DEFAULT_BODY_TIMEOUT_SECONDS = 300.0
+
+
+def _body_timeout() -> float:
+    from atlas_plus import _envnames
+    _envnames.adopt_one("ATLAS_SYNC_BODY_TIMEOUT")  # SEXTANT_SYNC_BODY_TIMEOUT set after import counts too
+    raw = os.environ.get("ATLAS_SYNC_BODY_TIMEOUT", "").strip()
+    try:
+        value = float(raw) if raw else DEFAULT_BODY_TIMEOUT_SECONDS
+    except ValueError:
+        return DEFAULT_BODY_TIMEOUT_SECONDS
+    return value if value > 0 else DEFAULT_BODY_TIMEOUT_SECONDS
+
+
+class _BodyDeadline:
+    """ASGI wrapper: read the request body under the deadline, then hand the route the whole body."""
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope.get("type") != "http" or scope.get("method") in ("GET", "HEAD", "OPTIONS"):
+            await self.app(scope, receive, send)
+            return
+        import asyncio
+        import logging as _logging
+        limit = _body_timeout()
+        messages: list = []
+        got = 0
+        while True:
+            try:
+                message = await asyncio.wait_for(receive(), timeout=limit)
+            except asyncio.TimeoutError:
+                client = scope.get("client") or ("unknown", 0)
+                _logging.getLogger("atlas_plus.sync.api").warning(
+                    _spell("sync hub: %s %s from %s sent %d body bytes, then nothing for %g s; refusing with 408, "
+                           "nothing written (ATLAS_SYNC_BODY_TIMEOUT sets the limit)"),
+                    scope.get("method"), scope.get("path"), client[0], got, limit)
+                answer = b'{"detail":"request body not received in time"}'
+                await send({"type": "http.response.start", "status": 408,
+                            "headers": [(b"content-type", b"application/json"), (b"connection", b"close"),
+                                        (b"content-length", str(len(answer)).encode("ascii"))]})
+                await send({"type": "http.response.body", "body": answer})
+                return
+            if message.get("type") == "http.disconnect":
+                return  # the client went away mid-body: no route runs, nothing to answer
+            messages.append(message)
+            got += len(message.get("body", b""))
+            if not message.get("more_body", False):
+                break
+        pending = iter(messages)
+
+        async def replay():
+            for message in pending:
+                return message
+            return await receive()
+
+        await self.app(scope, replay, send)
 
 
 def _invalidate_manifest_cache() -> None:
@@ -201,8 +265,8 @@ def create_app(bind_host: str | None = None) -> FastAPI:
         if not host_allowed(request.headers.get("host", ""), bind_host):
             from fastapi.responses import JSONResponse
             return JSONResponse(
-                {"detail": "Invalid Host header. Behind a proxy or tunnel, start the hub with "
-                           f"ATLAS_SYNC_ALLOWED_HOSTS=<the public name> ({_doc('CONFIGURATION.md')})."},
+                {"detail": _spell("Invalid Host header. Behind a proxy or tunnel, start the hub with "
+                                  f"ATLAS_SYNC_ALLOWED_HOSTS=<the public name> ({_doc('CONFIGURATION.md')}).")},
                 status_code=421)
         return {"status": "ok", "role": "hub", "protocol": PROTOCOL_VERSION}
 
@@ -371,6 +435,7 @@ def create_app(bind_host: str | None = None) -> FastAPI:
             "server_manifest_hash": server_manifest["manifest_hash"],
         }
 
+    app.add_middleware(_BodyDeadline)  # a stalled upload is cut off and logged (SEX-053)
     return app
 
 
@@ -405,8 +470,8 @@ def main() -> None:
                 _s.setsockopt(_socket.SOL_SOCKET, _socket.SO_EXCLUSIVEADDRUSE, 1)  # a listener on 0.0.0.0 was missed (MN65)
             _s.bind((args.host, args.port))
     except OSError:
-        print(f"Port {args.port} is already in use on {args.host}: another hub, or another program. Set ATLAS_SYNC_PORT to a free "
-              "port.", file=__import__('sys').stderr)  # the raw uvicorn bind error named nothing (AG71)
+        print(f"Port {args.port} is already in use on {args.host}: another hub, or another program. "
+              + _spell("Set ATLAS_SYNC_PORT to a free port."), file=__import__('sys').stderr)  # the raw uvicorn bind error named nothing (AG71)
         raise SystemExit(3)
     # uvicorn logs at warning, so nothing said the hub was up; flushed, so an output redirected to a
     # file shows it at once (MN92 F8)
