@@ -209,7 +209,8 @@ def propagate_anti_rejection(
         # copy first, through the atomic writer (audit 2026-11-09, row 6).
         try:
             with _write_lock(md_file):
-                current = read_note_text(md_file, "utf-8-sig")
+                from ..routing import read_note_for_rewrite
+                current = read_note_for_rewrite(md_file)  # never a replacement character written back (AG144)
                 updated = _flag_frontmatter(current, anti_scope, reject_pattern)
                 if updated is not None:
                     version_before_write(md_file, root=root)
@@ -219,7 +220,7 @@ def propagate_anti_rejection(
                 continue
             _search_dirty()
             flagged_paths.append(str(md_file))
-        except (OSError, RuntimeError):
+        except (OSError, RuntimeError, ValueError):
             skipped += 1
 
     return {"flagged": len(flagged_paths), "skipped": skipped, "paths": flagged_paths}

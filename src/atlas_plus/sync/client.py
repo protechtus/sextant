@@ -202,7 +202,7 @@ class SyncReport:
                 if self.hub_gone else "")
         return (
             f"pulled {len(self.pulled)}, pushed {len(self.pushed)}, "
-            f"conflicts {len(self.conflicts)}, denied {len(self.denied)}, "
+            f"conflicts {len(self.conflicts)}, denied {len(self.denied)} (files the hub refused for this device), "
             f"errors {len(self.errors)}{gone}"
         )
 

@@ -61,6 +61,10 @@ def claims_who(path: str = "", session: str = "", cwd: str = "") -> dict:
                 out["check"] = _store.check(path, cwd=cwd.strip() or "/", session=session)
             except Exception as e:  # noqa: BLE001
                 out["check"] = {"path": path, "error": f"the claims board could not be read: {e}"}
+        if out["check"].get("error") and not out.get("error"):
+            # the question about the path could not be answered: the call failed (isError on the
+            # wire), the board's claims still come back beside it
+            out["error"] = out["check"]["error"]
     return out
 
 

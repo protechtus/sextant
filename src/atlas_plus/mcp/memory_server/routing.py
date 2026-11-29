@@ -226,6 +226,18 @@ def conversion_note(before: bytes, after_path: Path, version_copy: "Path | str |
     return "rewritten: " + ", ".join(changes) + "; " + where
 
 
+def read_note_for_rewrite(target: Path) -> str:
+    """``_read_note_strict`` for a writer, with the writers' one refusal: bytes that are neither UTF-8 nor
+    UTF-16 with a byte-order mark raise ValueError naming the file. A cp1252 note read with replacement
+    characters and written back lost every accented letter, and the result said only "CRLF line ends
+    became LF" (AG144: confirm and the marks read with errors="replace"; remember already refused)."""
+    try:
+        return _read_note_strict(target)
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{target} is not UTF-8 (byte {exc.start}): re-save the note as UTF-8 and "
+                         "retry; nothing was written") from None
+
+
 def _refuse_nul(target: Path, text: str) -> None:
     """A note that decodes as UTF-8 but holds NUL characters is UTF-16 saved without a byte-order mark:
     rewriting it as text turns each CRLF into two line ends and mixes two encodings (MN100)."""
@@ -1124,7 +1136,7 @@ def confirm_fact(target: Path, source: str = "agent") -> bool:
         return False
     date_str = date.today().isoformat()
     with _write_lock(target):
-        raw = read_note_text(target, "utf-8-sig")
+        raw = read_note_for_rewrite(target)  # a cp1252 note is refused as remember refuses it (AG144)
         _refuse_nul(target, raw)
         if not has_frontmatter(raw):
             raise ValueError(_NO_FM_CONFIRM)
@@ -1236,10 +1248,10 @@ def downgrade_stale_confirmations(
             # (Codex audit item 9: this was an unlocked plain write_text).
             try:
                 with _write_lock(md_file):
-                    fresh = read_note_text(md_file, "utf-8-sig")
+                    fresh = read_note_for_rewrite(md_file)  # never a replacement character written back (AG144)
                     updated = _update_frontmatter_field(fresh, "confidence", "low")
                     _atomic_write_text(md_file, updated)
-            except OSError:
+            except (OSError, ValueError):
                 pass
 
     return downgraded
@@ -1259,7 +1271,10 @@ def mark_contradiction(path_a: str, path_b: str) -> tuple[bool, bool]:
             continue
         try:
             with _write_lock(target):
-                raw = read_note_text(target, "utf-8-sig")
+                try:
+                    raw = read_note_for_rewrite(target)
+                except ValueError:
+                    continue   # a note nothing can decode is never rewritten with replacement characters (AG144)
                 if not has_frontmatter(raw):
                     continue   # nothing to record it in: never report a mark that left no trace (AG140)
                 raw = _append_to_frontmatter_list(raw, "contradictions", other_rel)

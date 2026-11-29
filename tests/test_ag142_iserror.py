@@ -175,3 +175,52 @@ def test_the_in_process_function_still_returns_the_dict(monkeypatch, tmp_path):
     from atlas_plus.mcp.memory_server import server
     out = server.memory_read_tool("reference/no-such-note.md")
     assert isinstance(out, dict) and out["error"] == "not found"
+
+
+# Sweep 43 AG143 item 2: one rule for the five claims tools. The board answering "no" (a refused
+# claim, a held path) is an answer; a call that names a claim or note that is gone or not the
+# caller's, or that cannot be carried out, is a failure. (case, tool, arguments, flagged)
+CLAIMS_RULE = [
+    ("refused claim", "claims_claim_tool",
+     {"session": "ag143-b", "intent": "edit", "paths": ["/srv/demo43/held.txt"]}, False),
+    ("claim with no paths", "claims_claim_tool", {"session": "ag143-b", "intent": "edit"}, True),
+    ("renew a gone claim", "claims_renew_tool", {"session": "ag143-b", "claim_id": "C-00000000"}, True),
+    ("renew with nothing held", "claims_renew_tool", {"session": "ag143-nobody"}, False),
+    ("release another's claim", "claims_release_tool", {"session": "ag143-b", "claim_id": "<held>"}, True),
+    ("release a gone claim", "claims_release_tool", {"session": "ag143-b", "claim_id": "C-00000000"}, True),
+    ("release with nothing held", "claims_release_tool", {"session": "ag143-nobody"}, False),
+    ("ack a gone note", "claims_note_tool", {"session": "ag143-b", "ack": "N-00000000"}, True),
+    ("ack another's note", "claims_note_tool", {"session": "ag143-b", "ack": "<note>"}, True),
+    ("who holds a held path", "claims_who_tool", {"path": "/srv/demo43/held.txt", "session": "ag143-b"}, False),
+    ("who holds a relative path, no cwd", "claims_who_tool", {"path": "rel/held.txt"}, True),
+]
+
+
+@pytest.fixture(scope="module")
+def held(client):
+    claim = _payload(client.call("claims_claim_tool", {"session": "ag143-a", "intent": "edit",
+                                                       "paths": ["/srv/demo43/held.txt"]}))
+    note = _payload(client.call("claims_note_tool", {"session": "ag143-a", "to": "ag143-c", "text": "hi"}))
+    return {"<held>": claim["claim"]["id"], "<note>": note["note"]["id"]}
+
+
+@pytest.mark.parametrize("case,tool,args,flagged", CLAIMS_RULE, ids=[c[0] for c in CLAIMS_RULE])
+def test_claims_tools_answer_or_fail_by_one_rule(client, held, case, tool, args, flagged):
+    args = {k: held.get(v, v) if isinstance(v, str) else v for k, v in args.items()}
+    result = client.call(tool, args)
+    payload = _payload(result)
+    assert bool(result.get("isError")) is flagged, (case, result)
+    if flagged:
+        assert isinstance(payload.get("error"), str) and payload["error"].strip(), payload
+    if case == "refused claim":
+        assert payload["refused"] is True and payload["holders"][0]["session"] == "ag143-a"
+        assert payload["reason"].startswith("refused: ") and payload["error"] == payload["reason"]
+
+
+def test_claims_descriptions_say_what_a_refusal_and_a_failure_look_like(client):
+    tools = {t["name"]: t.get("description") or "" for t in client.rpc("tools/list", {})["result"]["tools"]}
+    for name in ("claims_claim_tool", "claims_renew_tool", "claims_release_tool", "claims_who_tool",
+                 "claims_note_tool"):
+        assert "isError is true" in tools[name], name
+    assert "A refusal is an answer, not a failure" in tools["claims_claim_tool"]
+    assert "`reason`" in tools["claims_claim_tool"]

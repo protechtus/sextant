@@ -157,8 +157,9 @@ def _overview() -> None:
         from atlas_plus import _next_step as _ns
         if _ns.corpus_elsewhere():
             # day 2 in a terminal without the exports: the corpus made yesterday is elsewhere (MN90, SEX-048)
-            console.print("  Not your first time? A corpus made with ATLAS_WORKSPACE_ROOT set is found only where that "
-                          "variable is set: set it in this terminal (and in your shell profile) instead of running init again.",
+            from atlas_plus._envnames import spell_text  # the spelling the user typed (AG144)
+            console.print(spell_text("  Not your first time? A corpus made with ATLAS_WORKSPACE_ROOT set is found only where that "
+                                     "variable is set: set it in this terminal (and in your shell profile) instead of running init again."),
                           soft_wrap=True, markup=False, highlight=False)
     console.print(f"  state dir   : {state_dir}")
     ports = service_ports()

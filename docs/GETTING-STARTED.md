@@ -650,5 +650,7 @@ older build rebuilt the index; no command is needed.
 Notes may be UTF-8 (with or without a byte-order mark) or UTF-16 with a byte-order mark (what Windows
 Notepad calls "Unicode"): Sextant reads all three. The first time a tool writes to a UTF-16 note it saves
 the note as UTF-8 with LF line ends; the version copy made before the write keeps the original bytes.
-UTF-16 without a byte-order mark is not read, and a tool refuses to write to such a note: re-save it as
-UTF-8.
+UTF-16 without a byte-order mark is read by search when its bytes are clearly UTF-16, but a tool refuses
+to write to such a note: re-save it as UTF-8 (`sextant doctor` names these notes). A note in any other
+encoding (an old Windows code page, for example) is not read correctly and is never written to: re-save
+it as UTF-8 too.

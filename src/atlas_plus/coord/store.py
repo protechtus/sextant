@@ -143,6 +143,10 @@ def _tx(db: Path | None = None):
             for stmt in _SCHEMA.split(";"):
                 if stmt.strip():
                     conn.execute(stmt)
+            # The folder as the session gave it, for people to read (`cwd` stays the match key).
+            # A board made before this column existed gets it here; its old rows show the key.
+            if "cwd_shown" not in {r[1] for r in conn.execute("PRAGMA table_info(claims)")}:
+                conn.execute("ALTER TABLE claims ADD COLUMN cwd_shown TEXT NOT NULL DEFAULT ''")
             yield conn
             conn.execute("COMMIT")
         except BaseException:
@@ -176,6 +180,7 @@ def _claim_dict(row: sqlite3.Row, now: float) -> dict:
         "session": row["session"],
         "host": row["host"],
         "cwd": row["cwd"],
+        "folder": row["cwd_shown"] or row["cwd"],
         "intent": row["intent"],
         "globs": json.loads(row["asked"]),
         "normalized": json.loads(row["globs"]),
@@ -194,12 +199,26 @@ def _live(conn: sqlite3.Connection, now: float) -> list[dict]:
     return [_claim_dict(r, now) for r in rows]
 
 
+def minutes(seconds: int, *, up: bool = False) -> str:
+    """A duration a person reads, in minutes (the unit `--lease` takes)."""
+    m = (int(seconds) + 59) // 60 if up else int(seconds) // 60
+    if m < 1:
+        return "under a minute"
+    return "1 minute" if m == 1 else f"{m} minutes"
+
+
+def timing(c: dict) -> str:
+    """When the claim was last renewed and when it ends unless it is renewed again."""
+    return (f"{minutes(c['heartbeat_age_s'])} ago, "
+            f"ends in {minutes(c['expires_in_s'], up=True)} unless renewed")
+
+
 def _holder_line(c: dict) -> str:
     what = ", ".join(c["globs"]) or (f"lane {c['lane']}" if c["lane"] else "")
     if c["globs"] and c["lane"]:
         what += f" (lane {c['lane']})"
     return (f"{c['session']} on {c['host']} holds {what}: {c['intent'] or 'no intent given'} "
-            f"(claim {c['id']}, heartbeat {c['heartbeat_age_s']} s ago, expires in {c['expires_in_s']} s)")
+            f"(claim {c['id']}, renewed {timing(c)})")
 
 
 def _conflicts(claims: list[dict], session: str, normalized: list[str], lane: str) -> list[dict]:
@@ -256,16 +275,17 @@ def claim(
         holders = _conflicts(_live(conn, now), session, normalized, lane)
         if holders and not shared:
             lines = "; ".join(_holder_line(h) for h in holders)
-            return {
-                "ok": False, "refused": True, "holders": holders,
-                "error": f"refused: {lines}. Ask the holder (a note), wait for the lease, or claim it shared.",
-            }
+            why = f"refused: {lines}. Ask the holder (a note), wait for the lease, or claim it shared."
+            # A refusal is the board's answer, not a failed call: `reason` carries it. `error` keeps
+            # the same text because clients written before `reason` existed read it.
+            return {"ok": False, "refused": True, "holders": holders, "reason": why, "error": why}
         cid = "C-" + secrets.token_hex(4)
         conn.execute(
             "INSERT INTO claims (id, session, host, cwd, intent, globs, asked, lane, shared, created, "
-            "heartbeat, lease_s, expires) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "heartbeat, lease_s, expires, cwd_shown) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (cid, session, _name(host) or _host(), _globs.normalize(cwd) or cwd, _clean(intent, _MAX_INTENT),
-             json.dumps(normalized), json.dumps(asked), lane, 1 if shared else 0, now, now, lease, now + lease),
+             json.dumps(normalized), json.dumps(asked), lane, 1 if shared else 0, now, now, lease, now + lease,
+             _clean(cwd, 1000)),
         )
         # a session that is at work is alive: its other claims move with this one
         conn.execute("UPDATE claims SET heartbeat = ?, expires = ? + lease_s WHERE session = ?", (now, now, session))
@@ -367,10 +387,27 @@ def check(
             live = _live(conn, now)
     holders = [c for c in live if norm and any(_globs.overlap(norm, g) for g in c["normalized"])]
     others = [c for c in holders if c["session"] != session]
+    mine = [c for c in holders if session and c["session"] == session]
+    # The asker claimed it shared AFTER another claim existed: it was shown that holder and chose
+    # to work beside it. Another session's shared claim was made the same way. Neither says stop.
+    my_shared_since = min((c["created"] for c in mine if c["shared"]), default=None)
+    shared_with, exclusive = [], []
+    for c in others:
+        alongside = my_shared_since is not None and my_shared_since >= c["created"]
+        (shared_with if (c["shared"] or alongside) else exclusive).append(c)
+    if exclusive:
+        verdict = "held"
+    elif shared_with:
+        verdict = "shared"
+    else:
+        verdict = "yours" if mine else "free"
     return {
         "path": path, "normalized": norm,
         "held": bool(others), "holders": others,
-        "mine": [c for c in holders if session and c["session"] == session],
+        "mine": mine,
+        # added in sweep 43 (the keys above keep their meaning): `blocked` is the one that says stop
+        "shared_with": shared_with, "exclusive": exclusive,
+        "blocked": bool(exclusive), "verdict": verdict,
     }
 
 

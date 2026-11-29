@@ -175,10 +175,12 @@ def run_init(dry_run: bool = False) -> dict:
     from atlas_plus import uninstall_cmd as _un
     if state_dir.exists() and any(state_dir.iterdir()) and not _un.looks_like_sextant_state(state_dir):
         sample = ", ".join(sorted(p.name for p in list(state_dir.iterdir())[:5]))
+        from atlas_plus._envnames import spelled  # the name the user typed, never inside the path (AG144)
+        _name = spelled("ATLAS_STATE_DIR")
         raise SystemExit(
-            f"REFUSED: ATLAS_STATE_DIR={state_dir} already holds other things ({sample}, ...)\n"
+            f"REFUSED: {_name}={state_dir} already holds other things ({sample}, ...)\n"
             "and shows no sign of being Sextant state. Sextant will not claim it: point\n"
-            f"ATLAS_STATE_DIR at a new or empty directory (for example {state_dir / 'sextant-state'})."
+            f"{_name} at a new or empty directory (for example {state_dir / 'sextant-state'})."
         )
     _ensure_dir(state_dir, private=True)
     # Positive ownership marker: the uninstaller refuses to delete a "state dir" without it

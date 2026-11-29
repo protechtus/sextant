@@ -691,6 +691,7 @@ class MemoryFile:
     text: Optional[str]  # full file text, or None if unreadable
     not_utf8: bool = False   # decoded with replacement characters (a cp932/latin-1 note, AG17)
     bom: bool = False        # the file began with a UTF-8 byte order mark (stripped from ``text``)
+    utf16_bom: bool = False  # UTF-16 with a byte order mark: read as UTF-16, converted by the next write (AG144)
     bad_name: bool = False   # the file NAME is not valid UTF-8 (a legacy-encoded name, MN17)
     # the parsed frontmatter, filled by _note_fm() on first use and shared by every check
     fm_cache: dict = field(default_factory=dict, compare=False, repr=False)
@@ -790,13 +791,19 @@ def _read_note_bytes(path: Path):
 def _scan_entry(md: Path, rel_path: Path, raw) -> "MemoryFile":
     not_utf8 = False
     bom = False
+    utf16_bom = False
     text: Optional[str]
     if isinstance(raw, OSError):
         text = None
     else:
         try:
-            text = raw.decode("utf-8-sig")
-            bom = raw.startswith(b"\xef\xbb\xbf")
+            if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+                # every reader and writer decodes it (AG137, MN96): it is not a note "nothing can read" (AG144)
+                text = raw.decode("utf-16")
+                utf16_bom = True
+            else:
+                text = raw.decode("utf-8-sig")
+                bom = raw.startswith(b"\xef\xbb\xbf")
         except UnicodeDecodeError:
             from atlas_plus._readahead import decode_note_bytes
             text = decode_note_bytes(raw)
@@ -808,6 +815,7 @@ def _scan_entry(md: Path, rel_path: Path, raw) -> "MemoryFile":
         text=text,
         not_utf8=not_utf8,
         bom=bom,
+        utf16_bom=utf16_bom,
     )
 
 
@@ -841,16 +849,12 @@ def _utf16_without_bom(path: Path) -> bool:
     """Certain only: UTF-16 saved WITHOUT a byte-order mark puts a NUL in nearly every other byte (the high
     byte of each Latin character), all at even or all at odd offsets. Search indexed such a note with a NUL
     between its letters, so no word in it matched and nothing said so (AG140). No other encoding is guessed."""
+    from atlas_plus._readahead import utf16_without_bom  # one definition: the reader decodes what this names (AG144)
     try:
         raw = path.read_bytes()[:65536]
     except OSError:
         return False
-    if raw[:2] in (b"\xff\xfe", b"\xfe\xff") or len(raw) < 8:
-        return False
-    pairs = len(raw) // 2
-    even = raw[0:pairs * 2:2].count(0)
-    odd = raw[1:pairs * 2:2].count(0)
-    return max(even, odd) >= 0.4 * pairs and min(even, odd) <= 0.05 * pairs
+    return utf16_without_bom(raw) is not None
 
 
 def check_memory_corpus(scan: Optional[list["MemoryFile"]] = None) -> dict:
@@ -920,9 +924,9 @@ def check_memory_corpus(scan: Optional[list["MemoryFile"]] = None) -> dict:
     _u16 = [f.rel for f in files if f.text and "\x00" in f.text and _utf16_without_bom(root / f.rel)]
     if _u16:
         result["utf16_no_bom"] = _u16[:10]
-        result["utf16_no_bom_hint"] = (f"{len(_u16)} note(s) are UTF-16 without a byte-order mark, so search cannot "
-                                       "find their words: open each and save it as UTF-8 (Notepad: Save As, Encoding "
-                                       "UTF-8): " + ", ".join(_u16[:5]))
+        result["utf16_no_bom_hint"] = (f"{len(_u16)} note(s) are UTF-16 without a byte-order mark. Search reads "
+                                       "them, but writes to them are refused. Open each and save it as UTF-8 (Notepad: "
+                                       "Save As, Encoding UTF-8): " + ", ".join(_u16[:5]))
     bad_names = [f.rel for f in files if f.bad_name]
     if bad_names:
         result["bad_names"] = bad_names[:10]
@@ -946,13 +950,23 @@ def check_memory_corpus(scan: Optional[list["MemoryFile"]] = None) -> dict:
                                         "name: an edited import landed as a new copy (`sextant import <vault> --archive-stale` "
                                         "moves the older one to archive/), or two vaults share a file name (both copies are "
                                         "legitimate; rename one in its vault if you want one note)")  # AG46: the advice did nothing for a cross-vault pair
+    marked = [f.rel for f in files if f.utf16_bom or f.bom]
+    if marked:
+        # Information, not a problem: search reads these and a write converts them (AG144: doctor
+        # called a Notepad "Unicode" note unreadable while search found it with a clean snippet).
+        result["converted_on_write"] = marked[:10]
+        result["converted_on_write_info"] = (f"{len(marked)} note(s) are saved as UTF-16 or as UTF-8 with a "
+                                             "byte-order mark. Search reads them. The next write to each saves it "
+                                             "as plain UTF-8 and keeps the original under versions/: "
+                                             + ", ".join(marked[:5]) + (" ..." if len(marked) > 5 else ""))
     bad = [f.rel for f in files if f.not_utf8 and not f.bad_name]
     if bad:
         # A cp932-saved note primed as mojibake and refused writes with an unnamed error (AG17).
         result["not_utf8"] = bad[:10]
-        result["not_utf8_hint"] = (f"{len(bad)} note(s) are not UTF-8 (search shows them as garbage and "
-                                   f"writes to them are refused): re-save as UTF-8: " + ", ".join(bad[:5])
-                                   + (" ..." if len(bad) > 5 else ""))
+        result["not_utf8_hint"] = (f"{len(bad)} note(s) are neither UTF-8 nor UTF-16, so Sextant cannot read "
+                                   "them. Search shows the letters it cannot read as a replacement symbol, and "
+                                   "writes to these notes are refused. Open each and re-save as UTF-8: "
+                                   + ", ".join(bad[:5]) + (" ..." if len(bad) > 5 else ""))
     try:
         locks_dir = root / "_atlas" / ".locks"
         if locks_dir.is_dir():
@@ -1830,6 +1844,8 @@ def render_text(data: dict) -> str:
             lines.append(f"  \033[33mempty\033[0m  root: {mc.get('root')}")
         if mc.get("hint"):
             lines.append(f"  \033[33m{mc['hint']}\033[0m")
+        if mc.get("converted_on_write_info"):
+            lines.append(f"  \033[2m{mc['converted_on_write_info']}\033[0m")  # an information line (AG144)
         for extra_key in ("not_utf8_hint", "utf16_no_bom_hint", "bad_names_hint", "conflict_markers_hint", "unmerged_hint", "duplicate_keys_hint", "import_copies_hint", "locks_hint", "crash_leftovers_hint", "conflict_copies_hint"):  # unmerged was JSON-only (AG49); the AG74 and AG78 hints were too (MN67)
             if mc.get(extra_key):
                 lines.append(f"  \033[33m{mc[extra_key]}\033[0m")

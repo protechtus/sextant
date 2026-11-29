@@ -20,17 +20,15 @@ coordinates a local multi-agent task queue -- all on your own machine, no cloud
 dependencies required. It is for people who already work in a terminal or desktop MCP client
 and are comfortable running a few commands.
 
-**Was it measured?** Yes, on a public long-memory benchmark, and the first run went badly: the method, the
-results and what was fixed are in [Measured](#measured) below and in the write-up at
-[usesextant.com/longmemeval](https://usesextant.com/longmemeval/).
-
 ```text
+mkdir sextant-install           # any name: a folder for the install (the next lines put .venv inside it)
+cd sextant-install
 py -3 -m venv .venv             # needs Python 3.11+; macOS/Linux: python3 -m venv .venv
 .venv\Scripts\Activate.ps1      # macOS/Linux: . .venv/bin/activate
 pip --version                   # STOP unless this names .venv
 pip install sextant-ai          # NOT `pip install sextant` (an unrelated project)
-sextant init                    # a corpus (plain Markdown) and a state dir
-sextant setup                   # prints the registration line for your client: run it, then restart the client
+sextant init                    # makes .memory (your notes, plain Markdown) and .atlas (state) in your HOME folder
+sextant setup                   # one numbered section per client: run the line in yours, then restart the client
 sextant verify                  # proves the round-trip
 ```
 
@@ -41,13 +39,18 @@ Have your client installed first (Claude Code:
 `claude --version` prints a version); nothing here installs it. When a line fails, or you are on Git Bash or WSL, the
 notes for each line are under [Quickstart](#quickstart) below, with the full walk-through.
 
+**Was it measured?** Yes. The question a memory layer has to answer is whether an assistant that searches
+it finds the right fact from a long history. That was tested on a public long-memory benchmark, and the first
+run went badly: the method, the results and what was fixed are in [Measured](#measured) below and in the
+write-up at [usesextant.com/longmemeval](https://usesextant.com/longmemeval/).
+
 **New to GitHub, or stuck on an error?** [New to GitHub? Start here](https://github.com/protechtus/sextant/blob/main/docs/NEW-TO-GITHUB.md)
 explains what Git, Python, pip and PATH are, checks each one with you, and lists the common error messages with their fix.
 
 **Who this is for:** people who use a terminal- or desktop-based MCP client --
 Claude Code, Claude Desktop, Cursor, Codex CLI, opencode, or any other MCP
-client -- and are comfortable cloning a repo
-and running a few commands. If you only use claude.ai in the browser, Sextant
+client -- and are comfortable typing a few commands into it (the install
+above needs no clone and no Git). If you only use claude.ai in the browser, Sextant
 cannot connect to it yet; the closest partial path is
 [Sextant Clip](https://github.com/protechtus/sextant/blob/main/extensions/sextant-clip/README.md), and it still needs the
 install below first. Being honest about that now saves you ten minutes.
@@ -72,7 +75,24 @@ the table further down (0.1.1 has every one of those commands except the claims 
 - 35 MCP tools -- memory read/write, hybrid search (keyword full-text search out of the box; fused with local semantic embeddings once a local embedding model is running and the index is built), temporal knowledge graph, tickets, project state, a claims board for sessions working side by side
 - Local Brain -- a background task agent running on Ollama (a free local-model runtime; any OpenAI-compatible server works too) with a durable task queue, worker leases, and retries
 - Telegram bot for full mobile control; scheduled nightly memory-hygiene jobs
-- Session hooks for Claude Code (other clients get the same priming text from `sextant-session-start` to paste into their instructions file, and the MCP server tells every client's agent to search memory first): automatic priming at session start ([`deploy/session_start_hook.json`](https://github.com/protechtus/sextant/blob/main/deploy/session_start_hook.json) in the repository; a pip install gets the same entry from section 3 of `sextant setup` -- your identity notes, house rules, the clock and the current project's note injected before your first message, read-only, safe to enable immediately; facts saved with `sextant remember` come back through search, not through the hook) and summarization at session end ([`deploy/stop_hook.json`](https://github.com/protechtus/sextant/blob/main/deploy/stop_hook.json), likewise -- activates once `ATLAS_AUTONOMOUS=on` (or `ATLAS_SESSION_AUTONOMOUS=on`) reaches the hook process, which does not inherit your shell's variables: put `--env ATLAS_SESSION_AUTONOMOUS=on` on the hook command, as [GETTING-STARTED explains](https://github.com/protechtus/sextant/blob/main/docs/GETTING-STARTED.md#switching-the-stop-hook-on-and-testing-it-by-hand); inert until then, and the summary itself needs a reachable model: Ollama, or a provider key with `ATLAS_LOCAL_ONLY=off`)
+- Session hooks for Claude Code, two of them:
+  - **Session start** primes the session by itself: your identity notes, house rules, the clock and the current
+    project's note are injected before your first message. It is read-only and safe to enable immediately. Facts
+    saved with `sextant remember` come back through search, not through the hook.
+  - **Session end** summarizes the session. It does nothing until `ATLAS_SESSION_AUTONOMOUS=on` (or
+    `ATLAS_AUTONOMOUS=on`) reaches the hook process. That process does not inherit your shell's variables, so put
+    `--env ATLAS_SESSION_AUTONOMOUS=on` on the hook command, as
+    [GETTING-STARTED explains](https://github.com/protechtus/sextant/blob/main/docs/GETTING-STARTED.md#switching-the-stop-hook-on-and-testing-it-by-hand).
+    The summary itself needs a model it can reach: Ollama, or a provider key with `ATLAS_LOCAL_ONLY=off`.
+  - Where the two entries come from: section 3 of `sextant setup` prints them for a pip install. In the
+    repository they are [`deploy/session_start_hook.json`](https://github.com/protechtus/sextant/blob/main/deploy/session_start_hook.json)
+    and [`deploy/stop_hook.json`](https://github.com/protechtus/sextant/blob/main/deploy/stop_hook.json).
+  - Other clients have no session hooks: `sextant-session-start` prints the same priming text to paste into
+    their instructions file, and the MCP server tells every client's agent to search memory first.
+- Settings are environment variables named `ATLAS_<NAME>`, and every released version reads that spelling. On
+  `main`, and from the next release on, each one can also be spelled `SEXTANT_<NAME>`; setup, doctor and the
+  other commands then name settings the way you spelled them
+  ([the rule](https://github.com/protechtus/sextant/blob/main/docs/CONFIGURATION.md)).
 - Thousands of automated tests, run in CI on Linux, macOS, and Windows on every push
 
 ## What it does
@@ -107,7 +127,8 @@ Using Codex CLI or opencode instead? `sextant setup --client codex` and
 [GETTING-STARTED section 4](https://github.com/protechtus/sextant/blob/main/docs/GETTING-STARTED.md#4-wire-your-mcp-client) explains what they do and do not get.
 
 Prefer containers? Generate a `.env` with your keys first (at minimum
-`ATLAS_MCP_TOKEN`; `ATLAS_WEB_API_KEY` for the dashboard), then
+`ATLAS_MCP_TOKEN`; `ATLAS_WEB_API_KEY` for the dashboard; `docker-compose.yml`
+reads these two names exactly as written, so in `.env` keep the `ATLAS_` spelling), then
 `docker compose up -d mcp web` -- both steps in [docs/HOWTO-docker.md](https://github.com/protechtus/sextant/blob/main/docs/HOWTO-docker.md).
 
 **Installed with `pip install sextant-ai` (the block at the top)? You are done installing: skip the clone
@@ -118,8 +139,12 @@ of your install. Files this README names under `deploy/`, and `constraints.txt`,
 in the package: the hook entries come from section 3 of `sextant setup`, and the `docs/` links open on GitHub.
 To update later: `pip install -U sextant-ai`.
 
-**What the seven lines at the top do, and what to do when one fails:**
+**What the lines at the top do, and what to do when one fails:**
 
+- `mkdir sextant-install`, then `cd sextant-install`: a folder that holds the install and nothing else. The next
+  line creates `.venv` in whatever folder the window is in, so without these two lines it lands wherever you
+  happened to be. Your notes do not go into this folder (see `sextant init` below), and you can delete it and
+  install again without losing them.
 - `py -3 -m venv .venv`: on Windows `py -3` takes the newest Python 3 installed; it must be 3.11 or newer
   (`py --list` shows what you have; name one with `py -3.13` or `py -3.11`). macOS/Linux:
   `python3 -m venv .venv` (3.11+). If this line fails, stop: the lines after it would run against your
@@ -131,8 +156,16 @@ To update later: `pip install -U sextant-ai`.
   (this window only), then the Activate line again.
 - `pip install sextant-ai` is the released package; NOT `pip install sextant` (an unrelated project that takes over
   the `sextant` command; from 0.1.1 on, `sextant-doctor` names the way back). It needs no Git.
-- `sextant setup` prints the registration line for your client (Claude Code, Codex, opencode): run it, then restart
-  the client. `sextant verify` proves the round-trip; your client is connected once the setup line has run.
+- `sextant init` makes two folders in your home folder (`~`), not in the install
+  folder: `.memory` is the corpus, your notes as plain Markdown files, and `.atlas` is the state (the search
+  index and what Sextant keeps for itself). It prints both paths and creates only what is missing, so running
+  it again is safe. To put them somewhere else, set `ATLAS_MEMORY_ROOT` and `ATLAS_STATE_DIR` before this line
+  ([docs/CONFIGURATION.md](https://github.com/protechtus/sextant/blob/main/docs/CONFIGURATION.md)).
+- `sextant setup` writes nothing: it prints one numbered section per client (Claude Code is section 1; Claude
+  Desktop and Cursor share section 2; Codex is 2b; opencode is 2c) and two optional sections after them. You
+  need ONE section, the one for your client: run its line or merge its block, then restart the client. To
+  print only your part: `sextant setup --client claude-code` (or `claude-desktop`, `cursor`, `codex`,
+  `opencode`). `sextant verify` proves the round-trip; your client is connected once the setup line has run.
 - For the newest build between releases, replace the install line with
   `pip install git+https://github.com/protechtus/sextant`; over an installed release add `--force-reinstall --no-deps`
   (main carries the release's version number, so pip otherwise answers "Requirement already satisfied" and installs

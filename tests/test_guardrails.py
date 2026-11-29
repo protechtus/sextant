@@ -1998,7 +1998,7 @@ def test_g20_self_test_flags_planted_offenders():
 # with none of the three left 0.1.0's rows in place after an upgrade (MN93 F1: words in a rule-line top block
 # gave "No hits" until a forced rebuild). The snapshot below is the digest of the rows a fixture corpus stores;
 # it sits next to the revision it was taken with.
-_G21_PARSE_REVISION = "2"   # 2: UTF-16 notes decoded (MN96); the fixture corpus holds none, so the digest stayed
+_G21_PARSE_REVISION = "3"   # 3: UTF-16 without a mark decoded when certain (AG144); 2: UTF-16 notes decoded (MN96); the fixture corpus holds none, so the digest stayed
 _G21_INDEX_FORMAT = "11"
 _G21_SNAPSHOT = "e17704a087d65293f627326b8555ac13f199a149fdb26d05e9937a77ff9f44aa"
 
@@ -3428,23 +3428,19 @@ BASELINE_G28: dict[tuple[str, str, str], str] = {
     ('src/atlas_plus/brain/server.py', 'main', 'ATLAS_BRAIN_API_KEY'): 'locked 2026-11-29',
     ('src/atlas_plus/brain/server.py', 'main', 'ATLAS_BRAIN_HOST'): 'locked 2026-11-29',
     ('src/atlas_plus/brain/spend.py', 'price_table', 'ATLAS_MODEL_PRICES'): 'locked 2026-11-29',
-    ('src/atlas_plus/cli.py', '_overview', 'ATLAS_WORKSPACE_ROOT'): 'open 2026-11-29: the next lane wraps it in spell_text',
     ('src/atlas_plus/cli.py', 'cmd_serve', 'ATLAS_WEB_API_KEY'): 'open 2026-11-29: the next lane wraps it in spell_text',
-    ('src/atlas_plus/coord/cli.py', 'cmd_whoami', 'ATLAS_SESSION_NAME'): 'open 2026-11-29: the next lane wraps it in spell_text',
     ('src/atlas_plus/curation/cli.py', 'cmd_contradictions', 'ATLAS_LOCAL_ONLY'): 'locked 2026-11-29',
     ('src/atlas_plus/curation/cli.py', 'cmd_contradictions', 'ATLAS_OLLAMA_URL'): 'locked 2026-11-29',
     ('src/atlas_plus/curation/cli.py', 'cmd_duplicates', 'ATLAS_DUPLICATES_BUDGET_SECONDS'): 'locked 2026-11-29',
     ('src/atlas_plus/curation/cli.py', 'cmd_duplicates', 'ATLAS_DUPLICATES_EXACT'): 'locked 2026-11-29',
     ('src/atlas_plus/curation/nightly_contradiction_check.py', 'main', 'ATLAS_AUTONOMOUS'): 'open 2026-11-29: the next lane wraps it in spell_text',
     ('src/atlas_plus/curation/reflexion_loop.py', 'main', 'ATLAS_AUTONOMOUS'): 'locked 2026-11-29',
-    ('src/atlas_plus/init_cmd.py', 'run_init', 'ATLAS_STATE_DIR'): 'open 2026-11-29: the next lane wraps it in spell_text',
     ('src/atlas_plus/intake/engine.py', 'source_dir', 'ATLAS_INTAKE_DIR'): 'open 2026-11-29: the next lane wraps it in spell_text',
     ('src/atlas_plus/llm/__init__.py', 'get_provider', 'ATLAS_LOCAL_ONLY'): 'open 2026-11-29: the next lane wraps it in spell_text',
     ('src/atlas_plus/mcp/memory_server/embeddings.py', '__init__', 'ATLAS_EMBED_URL'): 'open 2026-11-29: the next lane wraps it in spell_text',
     ('src/atlas_plus/ntfy/inbound.py', 'main', 'ATLAS_NTFY_CMD_SECRET'): 'open 2026-11-29: the next lane wraps it in spell_text',
     ('src/atlas_plus/ntfy/inbound.py', 'main', 'ATLAS_NTFY_CMD_TOPIC'): 'open 2026-11-29: the next lane wraps it in spell_text',
     ('src/atlas_plus/ntfy/inbound.py', 'main', 'ATLAS_NTFY_TOPIC'): 'open 2026-11-29: the next lane wraps it in spell_text',
-    ('src/atlas_plus/paths.py', 'workspace_root', 'ATLAS_WORKSPACE_ROOT'): 'open 2026-11-29: the next lane wraps it in spell_text',
     ('src/atlas_plus/roundtrip.py', 'rpc', 'ATLAS_MCP_HOST'): 'open 2026-11-29: the next lane wraps it in spell_text',
     ('src/atlas_plus/roundtrip.py', 'rpc', 'ATLAS_VERIFY_TIMEOUT'): 'open 2026-11-29: the next lane wraps it in spell_text',
     ('src/atlas_plus/summarizer/cli.py', 'main', 'ATLAS_AUTONOMOUS'): 'open 2026-11-29: the next lane wraps it in spell_text',

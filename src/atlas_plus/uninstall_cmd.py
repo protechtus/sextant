@@ -37,6 +37,7 @@ import sys
 from pathlib import Path
 
 from atlas_plus import paths as atlas_paths
+from atlas_plus._envnames import spelled as _spelled
 
 PROTECT_MARKER = ".sextant-protect"
 STATE_MARKER = ".sextant-state"   # written by sextant-init; a dir without it is never deleted as "state"
@@ -311,7 +312,8 @@ def _running_hints(corpus: Path) -> list[str]:
             port = int(raw) if raw else default
         except ValueError:
             port = default
-        label = f"{var}={port}" if raw else f"the default {what} port {port}; {var} is not set in this shell"
+        shown = _spelled(var)  # the spelling the user typed (AG144)
+        label = f"{shown}={port}" if raw else f"the default {what} port {port}; {shown} is not set in this shell"
         try:
             with socket.create_connection(("127.0.0.1", port), timeout=0.3):
                 hints.append(f"something answers on 127.0.0.1:{port} ({label}): if it is this install's "
@@ -496,10 +498,10 @@ def validate_destructive_target(kind: str, target: Path) -> str | None:
         if t.exists() and not (t / STATE_MARKER).exists():
             return (f"REFUSED: {t} does not carry the {STATE_MARKER} marker that sextant-init writes, "
                     f"so it is not known to be a Sextant state dir; if it is one, run sextant-init with "
-                    f"ATLAS_STATE_DIR pointing at it first")
+                    f"{_spelled('ATLAS_STATE_DIR')} pointing at it first")
     if kind == "corpus" and t.exists() and not looks_like_sextant_corpus(t):
         return (f"REFUSED: {t} does not look like a Sextant corpus (no identity/, projects/, "
-                f"reference/, feedback/, sessions/ or _atlas/ inside it); a mistyped ATLAS_MEMORY_ROOT "
+                f"reference/, feedback/, sessions/ or _atlas/ inside it); a mistyped {_spelled('ATLAS_MEMORY_ROOT')} "
                 "must not turn into rm -rf of somebody's folder")
     return None
 
@@ -840,8 +842,9 @@ def _main() -> None:
         print(f"  also on this machine: the default {stray['kind']} location {stray['path']} "
               f"({stray['files']} file(s), {_fmt_size(stray['size'])}) is not the configured one: either a "
               "command run before the variables were set created it, or another install on this machine "
-              "uses the defaults. Check which before removing anything (with ATLAS_" +
-              ("MEMORY_ROOT" if stray["kind"] == "corpus" else "STATE_DIR") + " pointing at it).")
+              "uses the defaults. Check which before removing anything (with "
+              + _spelled("ATLAS_MEMORY_ROOT" if stray["kind"] == "corpus" else "ATLAS_STATE_DIR")
+              + " pointing at it).")
     if info["client_configs"]:
         print("           unhook BEFORE deleting the clone, venv or tool install: `claude mcp remove -s user sextant`")
         print("           (with the same CLAUDE_CONFIG_DIR the registration used), `codex mcp remove sextant` for")

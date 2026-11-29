@@ -1233,8 +1233,9 @@ INDEX_FORMAT = "11"  # bump when _norm_index_text changes: every note is re-inde
 # change alters the row any note stores (tests/test_guardrails.py G21 holds the snapshot). An index whose stamp
 # is older heals on the next incremental update: only the notes whose row would differ are re-indexed, once.
 # 1 = a top block that is not key/value pairs is text (AG119). 2 = a note saved as UTF-16 with a byte-order
-# mark is decoded, where it was indexed as replacement characters (MN96).
-PARSE_REVISION = "2"
+# mark is decoded, where it was indexed as replacement characters (MN96). 3 = UTF-16 saved WITHOUT a mark is
+# decoded when it is certainly UTF-16 (_readahead.utf16_without_bom), where it was indexed with NULs (AG144).
+PARSE_REVISION = "3"
 
 
 def _parse_stamp(last_indexed) -> str:

@@ -44,15 +44,17 @@ def workspace_root() -> Path:
     _warn_sextant_twin("ATLAS_WORKSPACE_ROOT")
     env = os.environ.get("ATLAS_WORKSPACE_ROOT", "").strip()
     if env.startswith("<") and env.endswith(">"):
+        from atlas_plus._envnames import spelled  # the name the user typed, never inside their value (AG144)
         raise SystemExit(
-            f"ATLAS_WORKSPACE_ROOT is set to {env!r}, which looks like an unfilled "
+            f"{spelled('ATLAS_WORKSPACE_ROOT')} is set to {env!r}, which looks like an unfilled "
             f"placeholder from a config template. Replace it with a real path."
         )
     if env:
         expanded = os.path.expanduser(env)
         if not os.path.isabs(expanded):
+            from atlas_plus._envnames import spelled
             raise SystemExit(
-                f"ATLAS_WORKSPACE_ROOT must be an absolute path (got {env!r}); relative paths "
+                f"{spelled('ATLAS_WORKSPACE_ROOT')} must be an absolute path (got {env!r}); relative paths "
                 f"resolve against whichever directory the client happens to start in."
             )
         return Path(os.path.abspath(expanded))

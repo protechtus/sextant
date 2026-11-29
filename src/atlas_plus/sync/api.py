@@ -146,6 +146,106 @@ class _BodyDeadline:
         await self.app(scope, replay, send)
 
 
+# The other direction (SEX-053, AG145): a peer that asks for a download (a file, the manifest) and then
+# stops READING held the connection and every unsent byte of the answer (a whole file, up to
+# MAX_FILE_BYTES) for good, with nothing in the log. The answer now leaves in pieces; each piece waits
+# for room under the same idle limit, and so does the last unsent tail. When the limit runs out the
+# connection is cut (the server's transport, when the server hands one over), one line is logged.
+_SEND_PIECE = 64 * 1024
+
+
+async def _flushed(transport, limit: float) -> bool:
+    """Wait until the transport has handed every byte to the system; False when nothing moved for `limit`."""
+    import asyncio
+    loop = asyncio.get_running_loop()
+    last, since = transport.get_write_buffer_size(), loop.time()
+    while True:
+        size = transport.get_write_buffer_size()  # 0 again once the connection is lost
+        if size == 0:
+            return True
+        if size < last:
+            last, since = size, loop.time()
+        elif loop.time() - since >= limit:
+            return False
+        await asyncio.sleep(min(0.05, limit / 10))
+
+
+def _drop_unsent(transport) -> None:
+    """Make the close a reset: the system must not keep the unsent bytes queued behind a FIN for a reader that is gone."""
+    import socket
+    import struct
+    sock = transport.get_extra_info("socket")
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("HH" if os.name == "nt" else "ii", 1, 0))  # struct linger
+    except (AttributeError, OSError, ValueError):
+        pass  # no socket (a test transport) or already closed: abort() alone
+
+
+async def _send_deadline(app, scope, receive, send) -> None:
+    if scope.get("type") != "http":
+        await app(scope, receive, send)
+        return
+    import asyncio
+    import logging as _logging
+    limit = _body_timeout()
+    transport = getattr(getattr(send, "__self__", None), "transport", None)  # uvicorn's request cycle
+    state = {"total": "?", "sent": 0, "stalled": False}
+
+    async def stalled() -> None:
+        state["stalled"] = True
+        client = scope.get("client") or ("unknown", 0)
+        _logging.getLogger("atlas_plus.sync.api").warning(
+            _spell("sync hub: %s %s to %s read %d of %s answer bytes, then nothing for %g s; closing the "
+                   "connection (ATLAS_SYNC_BODY_TIMEOUT sets the limit)"),
+            scope.get("method"), scope.get("path"), client[0], state["sent"], state["total"], limit)
+        if transport is not None:
+            _drop_unsent(transport)
+            transport.abort()  # close() would wait for the unsent bytes for good
+        await asyncio.sleep(0)  # the server sees the connection gone before the route returns
+
+    async def timed(message) -> bool:
+        try:
+            await asyncio.wait_for(send(message), timeout=limit)
+            return True
+        except asyncio.TimeoutError:
+            await stalled()
+            return False
+
+    async def guarded(message) -> None:
+        if state["stalled"]:
+            return
+        if message.get("type") != "http.response.body":
+            for name, value in message.get("headers", []) or []:
+                if bytes(name).lower() == b"content-length":
+                    try:
+                        state["total"] = int(bytes(value))  # int() reads ASCII digits from bytes
+                    except ValueError:
+                        pass
+            await timed(message)
+            return
+        body = bytes(message.get("body", b""))
+        for start in range(0, len(body), _SEND_PIECE):
+            piece = body[start:start + _SEND_PIECE]
+            if not await timed({"type": "http.response.body", "body": piece, "more_body": True}):
+                return
+            state["sent"] += len(piece)
+        if message.get("more_body", False):
+            return
+        if not await timed({"type": "http.response.body", "body": b"", "more_body": False}):
+            return
+        if transport is not None and not await _flushed(transport, limit):
+            await stalled()
+
+    await app(scope, receive, guarded)
+
+
+class _HubApp(FastAPI):
+    """The hub's app: every answer leaves under the send-side idle limit (`_send_deadline`)."""
+
+    async def __call__(self, scope, receive, send) -> None:
+        await _send_deadline(super().__call__, scope, receive, send)
+
+
 def _invalidate_manifest_cache() -> None:
     _MANIFEST_CACHE.update(path=None, expires=0.0, manifest=None)
 
@@ -259,7 +359,7 @@ def host_allowed(host_header: str, bind_host: str | None = None) -> bool:
 
 def create_app(bind_host: str | None = None) -> FastAPI:
     _invalidate_manifest_cache()  # fresh app, fresh view (also isolates tests)
-    app = FastAPI(title="Sextant Sync", docs_url=None, redoc_url=None, openapi_url=None)
+    app = _HubApp(title="Sextant Sync", docs_url=None, redoc_url=None, openapi_url=None)
 
     def _health_answer(request: Request):
         if not host_allowed(request.headers.get("host", ""), bind_host):

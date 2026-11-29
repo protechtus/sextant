@@ -20,14 +20,27 @@ _utf8_piped()
 
 app = _SextantTyper(
     help="Claims board: say what this session holds before editing, see who holds a file, "
-         "leave another session a note.",
+         "leave another session a note. A claim lasts for its lease: the minutes it stays without "
+         "a renewal. Each renewal (a heartbeat) starts the lease again. A lane is a label for a piece "
+         "of work, so two sessions on one job can share it.",
     no_args_is_help=True,
 )
 
 HELD = 3
 
-_SESSION_HELP = ("This session's name. Default: ATLAS_SESSION_NAME, else the id Claude Code gives "
-                 "the shells it starts (CLAUDE_CODE_SESSION_ID).")
+
+def _session_help() -> str:
+    """The --session help, naming the setting in the spelling the user set first (G28)."""
+    from atlas_plus import _envnames
+
+    first = _envnames.spelled("ATLAS_SESSION_NAME")
+    other = "ATLAS_SESSION_NAME" if first != "ATLAS_SESSION_NAME" else "SEXTANT_SESSION_NAME"
+    return (f"This session's name: a short label other sessions read, such as alpha. Default: the "
+            f"setting {first} (or {other}), else the id Claude Code gives the shells it starts "
+            f"(CLAUDE_CODE_SESSION_ID).")
+
+
+_SESSION_HELP = _session_help()
 
 
 def _base() -> str:
@@ -45,24 +58,47 @@ def _err(*lines: str) -> None:
 def _session(explicit: Optional[str], *, needed: bool = True) -> str:
     from atlas_plus.coord import store
 
+    from atlas_plus._envnames import spell_text
+
     name = store._name(explicit or "") or store.session_from_env()
     if not name and needed:
         _err("No session name: this command has to know who is asking.",
-             f"Next: pass --session <name>, or set ATLAS_SESSION_NAME once for this terminal, then run `{_base()} whoami`.")
+             spell_text(f"Next: pass --session <name>, or set ATLAS_SESSION_NAME once for this terminal, "
+                        f"then run `{_base()} whoami`."))
         raise typer.Exit(2)
     return name
 
 
-def _line(c: dict) -> str:
+def _long_id_hint(explicit: Optional[str], name: str) -> None:
+    """One line when the name is the long id Claude Code gave the shell: that id is what
+    another session reads in a refusal."""
+    import os
+
+    from atlas_plus._envnames import spell_text
+
+    if explicit or not name or name != os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip():
+        return
+    _err(spell_text(f"Your session name is the id Claude Code gave this shell ({name}). Other sessions "
+                    f"read that id. Next: pass -s <short name>, or set ATLAS_SESSION_NAME once."))
+
+
+def _line(c: dict, who: str = "") -> str:
     what = ", ".join(c["globs"])
     if c["lane"]:
         what = f"{what} [lane {c['lane']}]" if what else f"[lane {c['lane']}]"
     shared = " (shared)" if c["shared"] else ""
-    return (f"{c['id']}  {c['session']} @ {c['host']}{shared}\n"
-            f"    holds   {what}\n"
-            f"    intent  {c['intent'] or '-'}\n"
-            f"    cwd     {c['cwd']}\n"
-            f"    beat    {c['heartbeat_age_s']} s ago, expires in {c['expires_in_s']} s")
+    yours = " (yours)" if who and c["session"] == who else ""
+    return (f"{c['id']}  {c['session']} @ {c['host']}{shared}{yours}\n"
+            f"    holds    {what}\n"
+            f"    intent   {c['intent'] or '-'}\n"
+            f"    folder   {c.get('folder') or c['cwd']}\n"
+            f"    renewed  {_timing(c)}")
+
+
+def _timing(c: dict) -> str:
+    from atlas_plus.coord import store
+
+    return store.timing(c)
 
 
 def _note_line(n: dict) -> str:
@@ -74,9 +110,9 @@ def _note_line(n: dict) -> str:
 def cmd_claim(
     globs: Optional[List[str]] = typer.Argument(None, help="Paths or globs this session will edit (relative to the current folder)."),
     intent: str = typer.Option("", "--intent", "-i", help="One line: what this session is doing with them."),
-    lane: str = typer.Option("", "--lane", "-l", help="A lane or ticket id to hold (with or without paths)."),
+    lane: str = typer.Option("", "--lane", "-l", help="A lane to hold, with or without paths: a label for the piece of work, such as a ticket id. Two sessions on one job can share it."),
     shared: bool = typer.Option(False, "--shared", help="Record the claim even when another session holds an overlap."),
-    lease_min: Optional[int] = typer.Option(None, "--lease", help="Minutes without a heartbeat before the claim drops (default 60, most 1440)."),
+    lease_min: Optional[int] = typer.Option(None, "--lease", help="The lease: minutes the claim lasts without a renewal (default 60, most 1440)."),
     session: Optional[str] = typer.Option(None, "--session", "-s", help=_SESSION_HELP),
     json_output: bool = typer.Option(False, "--json"),
 ):
@@ -84,6 +120,7 @@ def cmd_claim(
     from atlas_plus.coord import store
 
     who = _session(session)
+    _long_id_hint(session, who)
     res = store.claim(who, intent, list(globs or []), lane, shared=shared,
                       lease_s=None if lease_min is None else lease_min * 60)
     if json_output:
@@ -113,7 +150,7 @@ def cmd_renew(
     session: Optional[str] = typer.Option(None, "--session", "-s", help=_SESSION_HELP),
     json_output: bool = typer.Option(False, "--json"),
 ):
-    """Heartbeat: keep this session's claims alive for another lease."""
+    """Renew this session's claims (a heartbeat): each one lasts a full lease again."""
     from atlas_plus.coord import store
 
     res = store.renew(_session(session), claim_id or "", lease_s=None if lease_min is None else lease_min * 60)
@@ -167,7 +204,7 @@ def cmd_list(
         typer.echo("No live claims.")
         return
     for c in claims:
-        typer.echo(_line(c))
+        typer.echo(_line(c, who))
     waiting = store.inbox(who) if who else []
     if waiting:
         typer.echo(f"\n{len(waiting)} note(s) waiting for {who}: `{_base()} notes`")
@@ -179,23 +216,36 @@ def cmd_check(
     session: Optional[str] = typer.Option(None, "--session", "-s", help=_SESSION_HELP),
     json_output: bool = typer.Option(False, "--json"),
 ):
-    """Who holds this file? Exit 0 when no other session does, 3 when one does."""
+    """Who holds this file? Exit 0 when you may go on (free, yours, or shared), 3 when another
+    session holds it and did not share it."""
     from atlas_plus.coord import store
 
     who = _session(session, needed=False)
     res = store.check(path, session=who)
     if json_output:
         typer.echo(_json.dumps(res, indent=2))
-    if not res["held"]:
+    if not res["blocked"]:
         if not json_output:
-            own = f" (yours: {', '.join(c['id'] for c in res['mine'])})" if res["mine"] else ""
-            typer.echo(f"free: no other session holds {path}{own}")
+            if res["verdict"] == "free":
+                typer.echo(f"free: no session holds {path}")
+            elif res["verdict"] == "yours":
+                typer.echo(f"yours: only this session holds {path}")
+            else:
+                typer.echo(f"shared: you may go on with {path}")
+            for c in res["mine"]:
+                typer.echo(f"  yours: claim {c['id']}{' (shared)' if c['shared'] else ''}")
+            for h in res["shared_with"]:
+                typer.echo("  shared with: " + store._holder_line(h))
         return
-    _err(f"Held: {path}")
-    for h in res["holders"]:
+    _err(f"Held: {path} (another session holds it and did not share it)")
+    for h in res["exclusive"]:
         _err("  " + store._holder_line(h))
-    _err(f"Next: ask the holder with `{_base()} note \"{res['holders'][0]['session']}\" \"<your question>\"`, "
-         f"or wait for the lease.")
+    for h in res["shared_with"]:
+        _err("  also, shared: " + store._holder_line(h))
+    for c in res["mine"]:
+        _err(f"  yours: claim {c['id']}{' (shared)' if c['shared'] else ''}")
+    _err(f"Next: ask the holder with `{_base()} note \"{res['exclusive'][0]['session']}\" \"<your question>\"`, "
+         f"wait for the lease, or claim it with --shared.")
     raise typer.Exit(HELD)
 
 
@@ -268,7 +318,9 @@ def cmd_whoami(session: Optional[str] = typer.Option(None, "--session", "-s", he
     from atlas_plus.coord import store
 
     who = _session(session, needed=False)
-    typer.echo(f"session: {who or '(none: pass --session or set ATLAS_SESSION_NAME)'}")
+    from atlas_plus._envnames import spell_text
+
+    typer.echo(f"session: {who or spell_text('(none: pass --session or set ATLAS_SESSION_NAME)')}")
     typer.echo(f"host:    {store._host()}")
     typer.echo(f"board:   {store.db_path()}")
 

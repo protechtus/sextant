@@ -37,6 +37,16 @@ def _prog_name() -> str:
     return _prog("atlas-sync")
 
 
+def _hub_port() -> int:
+    """The port `serve` listens on without --port: the setting, else the hub's default (AG144: the pair
+    example printed `<port>` and a first-timer had to look the default up)."""
+    from atlas_plus.sync.api import DEFAULT_PORT
+    try:
+        return int(os.environ.get("ATLAS_SYNC_PORT") or DEFAULT_PORT)
+    except ValueError:
+        return DEFAULT_PORT
+
+
 def _share_args(args: argparse.Namespace) -> list[str]:
     """Local outbound allowlist: repeatable --share, else ATLAS_SYNC_SHARE (comma-separated)."""
     share = [s for s in (getattr(args, "share", None) or []) if s and s.strip()]
@@ -76,8 +86,9 @@ def cmd_pair(args: argparse.Namespace) -> int:
     print(_spell("token (SHOWN ONCE, store it in the device's env as ATLAS_SYNC_DEVICE_TOKEN):"))
     print(f"  {token}")
     print(_spell("on the device, set it together with this hub's address (ATLAS_SYNC_HUB), for example:"))
-    print(_spell("  PowerShell:  setx ATLAS_SYNC_DEVICE_TOKEN \"<the token>\"; setx ATLAS_SYNC_HUB \"http://<this hub>:<port>\""))
-    print(_spell("  bash/zsh:    export ATLAS_SYNC_DEVICE_TOKEN='<the token>' ATLAS_SYNC_HUB='http://<this hub>:<port>'"))
+    port = _hub_port()  # the port `serve` listens on, read from the setting or the constant (AG144)
+    print(_spell(f"  PowerShell:  setx ATLAS_SYNC_DEVICE_TOKEN \"<the token>\"; setx ATLAS_SYNC_HUB \"http://<this hub>:{port}\""))
+    print(_spell(f"  bash/zsh:    export ATLAS_SYNC_DEVICE_TOKEN='<the token>' ATLAS_SYNC_HUB='http://<this hub>:{port}'"))
     print("  (setx applies to NEW terminals; add the export line to ~/.bashrc or ~/.zshrc to keep it)")
     if device.kind == "peer":
         print(f"peer allowlist: {', '.join(device.prefixes)}")
@@ -426,9 +437,11 @@ def cmd_checkin(args: argparse.Namespace) -> int:
         n_conf = (sum(1 for p in parked.rglob("*") if p.is_file() and not p.name.endswith(".meta.json"))
                   if parked.exists() else 0)
         if n_conf:
-            print(f"hub has different corpus state: {n_conf} unresolved conflict(s) under _atlas/sync-conflicts/ "
-                  f"(the conflict a sync reported) keep it different until you resolve them "
-                  f"({_doc('HOWTO-sync.md')}, Conflict handling; run: {_prog_name()} plan)")
+            # two short sentences: what each side holds, then the one command (AG144)
+            print(f"hub has different corpus state: {n_conf} unresolved conflict(s). Your copy of each file is "
+                  f"in your notes, and the other side's copy is parked under _atlas/sync-conflicts/. "
+                  f"Make the two agree and archive the parked copy, then run: {_prog_name()} sync "
+                  f"({_doc('HOWTO-sync.md')}, Conflict handling)")
             return 1
     print("in sync with hub" if same else f"hub has different corpus state (run: {_prog_name()} plan)")
     return 0 if same else 1
