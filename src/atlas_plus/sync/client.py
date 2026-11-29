@@ -310,6 +310,7 @@ class SyncClient:
         self._credential = _hashlib.sha256(b"sextant-sync-base:" + token.encode("utf-8")).hexdigest()[:16] if token else ""
         self._answered = False  # the hub answered at least one request in this run (MN92 F3)
         self._timeout: float | None = None  # seconds per read/write, named in a timeout message (MN99 F5)
+        self._headers_in = False  # the current request got its status line and headers (AG147: a stall mid-answer)
         if http_client is not None:
             # Injected client (e.g. starlette TestClient) already knows its
             # base URL/transport; we only attach the credential.
@@ -341,6 +342,15 @@ class SyncClient:
                     f"the certificate bundle {_cf!r} (SSL_CERT_FILE) cannot be read as a PEM certificate file: {type(exc).__name__}: "
                     f"{str(exc)[:160]}. Point SSL_CERT_FILE at the hub's CA certificate, or unset it."
                 ) from exc
+        try:  # a response hook runs once the headers are in, before the body is read (AG147)
+            hooks = dict(self._client.event_hooks)
+            hooks["response"] = [*hooks.get("response", []), self._mark_headers_in]
+            self._client.event_hooks = hooks
+        except Exception:  # noqa: BLE001 - an injected client without hooks keeps the older wording
+            pass
+
+    def _mark_headers_in(self, response: httpx.Response) -> None:
+        self._headers_in = True
 
     def _own_base(self, base_id: str) -> dict | None:
         """The base, unless another pairing recorded it (AG78: after a re-pair against a hub
@@ -421,17 +431,25 @@ class SyncClient:
                 + _spell("and is ATLAS_SYNC_HUB / --hub the right address?")
             )
         if isinstance(exc, httpx.TimeoutException):
-            return SyncClientError(f"{verb} {path}: {self._timeout_why(exc)}")
+            return SyncClientError(f"{verb} {path}: {self._timeout_why(exc)}. "
+                                   + _spell(f"Next: run `{_sync_cmd()} sync` again; if it stops again, raise ATLAS_SYNC_TIMEOUT"))
         return SyncClientError(f"{verb} {path}: {exc}")
 
     def _timeout_why(self, exc: Exception) -> str:
         """A timeout says what ran out and which setting raises it (MN99 F5: it read 'stopped answering')."""
         _lim = f"within {self._timeout:g} s " if self._timeout else ""
+        if getattr(self, "_headers_in", False) and isinstance(exc, httpx.ReadTimeout):
+            # The status line and headers came, then the body stopped (AG145 F3): the hub DID answer.
+            _for = f"for {self._timeout:g} s " if self._timeout else ""
+            return (f"{self._hub_label()} stopped sending in the middle of its answer: nothing more came {_for}"
+                    f"({type(exc).__name__}), and nothing from it was written; "
+                    + _spell("ATLAS_SYNC_TIMEOUT sets the limit in seconds"))
         return (f"{self._hub_label()} did not answer {_lim}({type(exc).__name__}): a slow link or a busy hub; "
                 + _spell("ATLAS_SYNC_TIMEOUT sets the limit in seconds"))
 
     def _get(self, path: str, **kwargs) -> httpx.Response:
         try:
+            self._headers_in = False
             response = self._client.get(path, **kwargs)
         except httpx.HTTPError as exc:
             raise self._transport_error("GET", path, exc) from exc
@@ -440,6 +458,7 @@ class SyncClient:
 
     def _post(self, path: str, payload: dict) -> httpx.Response:
         try:
+            self._headers_in = False
             response = self._client.post(path, json=payload)
         except httpx.HTTPError as exc:
             raise self._transport_error("POST", path, exc) from exc

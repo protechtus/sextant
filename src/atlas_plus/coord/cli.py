@@ -50,6 +50,19 @@ def _base() -> str:
     return "sextant claims" if _next_step.umbrella() == "sextant" else "atlas-claims"
 
 
+def _as(explicit: Optional[str]) -> str:
+    """` -s <name>` when the name came from -s / --session, so a printed next command runs as it
+    stands (MN102: it left the name out and exited 2 "No session name"). Empty when the name came
+    from the setting: that shell already has it."""
+    from atlas_plus.coord import store
+
+    name = store._name(explicit or "")
+    if not name:
+        return ""
+    bare = all(ch.isalnum() or ch in "-_.@" for ch in name)
+    return f" -s {name}" if bare else ' -s "' + name.replace('"', "") + '"'
+
+
 def _err(*lines: str) -> None:
     for line in lines:
         print(line, file=sys.stderr)
@@ -127,7 +140,17 @@ def cmd_claim(
         typer.echo(_json.dumps(res, indent=2))
     if res.get("ok"):
         if not json_output:
-            typer.echo("claimed\n" + _line(res["claim"]))
+            again = res.get("renewed_existing") or ""
+            if again:
+                typer.echo(f"already yours: this session holds exactly this as {again}. "
+                           "It was renewed; no second claim was added.\n" + _line(res["claim"]))
+            else:
+                typer.echo("claimed\n" + _line(res["claim"]))
+                mine = [c for c in res.get("already_yours", []) if c != res["claim"]["id"]]
+                if mine:
+                    typer.echo(f"note: this session already holds part of this in {', '.join(mine)}. "
+                               "A second claim was added because the paths, lane or --shared differ. "
+                               f"Next: `{_base()} release {mine[0]}{_as(session)}` if the older claim is no longer needed.")
             for h in res.get("overlaps", []):
                 typer.echo(f"shared with: {store._holder_line(h)}")
         return
@@ -136,7 +159,7 @@ def cmd_claim(
         for h in res["holders"]:
             _err("  " + store._holder_line(h))
         first = res["holders"][0]["session"]
-        _err(f"Next: ask the holder with `{_base()} note \"{first}\" \"<your question>\"`, wait for the lease, "
+        _err(f"Next: ask the holder with `{_base()} note \"{first}\" \"<your question>\"{_as(session)}`, wait for the lease, "
              f"or run the claim again with --shared.")
         raise typer.Exit(HELD)
     _err(res.get("error", "the claim failed."), f"Next: `{_base()} claim --help` shows what a claim takes.")
@@ -158,8 +181,11 @@ def cmd_renew(
         typer.echo(_json.dumps(res, indent=2))
     elif res.get("ok"):
         typer.echo(f"renewed {res['renewed']} claim(s)")
+        for c in res.get("claims", []):
+            if res["renewed"] and (not claim_id or c["id"] == claim_id.strip()):
+                typer.echo(f"  {c['id']} ends in {store.minutes(c['expires_in_s'], up=True)} unless renewed again")
     if not res.get("ok"):
-        _err(res.get("error", "nothing renewed."), f"Next: `{_base()} list --mine` shows what this session still holds.")
+        _err(res.get("error", "nothing renewed."), f"Next: `{_base()} list --mine{_as(session)}` shows what this session still holds.")
         raise typer.Exit(1)
 
 
@@ -207,7 +233,7 @@ def cmd_list(
         typer.echo(_line(c, who))
     waiting = store.inbox(who) if who else []
     if waiting:
-        typer.echo(f"\n{len(waiting)} note(s) waiting for {who}: `{_base()} notes`")
+        typer.echo(f"\n{len(waiting)} note(s) waiting for {who}: `{_base()} notes{_as(session)}`")
 
 
 @app.command("check")
@@ -230,8 +256,13 @@ def cmd_check(
                 typer.echo(f"free: no session holds {path}")
             elif res["verdict"] == "yours":
                 typer.echo(f"yours: only this session holds {path}")
-            else:
+            elif res["mine"]:
                 typer.echo(f"shared: you may go on with {path}")
+            else:
+                who_all = sorted({h["session"] for h in res["shared_with"]})
+                verb = "holds" if len(who_all) == 1 else "hold"
+                typer.echo(f"shared: {', '.join(who_all)} {verb} {path} as shared. This session holds no claim on it. "
+                           f"Next: `{_base()} claim {path} --shared{_as(session)}` to work beside them.")
             for c in res["mine"]:
                 typer.echo(f"  yours: claim {c['id']}{' (shared)' if c['shared'] else ''}")
             for h in res["shared_with"]:
@@ -244,7 +275,7 @@ def cmd_check(
         _err("  also, shared: " + store._holder_line(h))
     for c in res["mine"]:
         _err(f"  yours: claim {c['id']}{' (shared)' if c['shared'] else ''}")
-    _err(f"Next: ask the holder with `{_base()} note \"{res['exclusive'][0]['session']}\" \"<your question>\"`, "
+    _err(f"Next: ask the holder with `{_base()} note \"{res['exclusive'][0]['session']}\" \"<your question>\"{_as(session)}`, "
          f"wait for the lease, or claim it with --shared.")
     raise typer.Exit(HELD)
 
@@ -290,7 +321,7 @@ def cmd_notes(
     for n in notes:
         typer.echo(_note_line(n))
     if not sent:
-        typer.echo(f"\nAcknowledge one with `{_base()} ack <id>`.")
+        typer.echo(f"\nAcknowledge one with `{_base()} ack <id>{_as(session)}`.")
 
 
 @app.command("ack")
@@ -308,7 +339,7 @@ def cmd_ack(
     elif res.get("ok"):
         typer.echo(f"acknowledged {note_id}")
     if not res.get("ok"):
-        _err(res.get("error", "not acknowledged."), f"Next: `{_base()} notes` lists the notes waiting for this session.")
+        _err(res.get("error", "not acknowledged."), f"Next: `{_base()} notes{_as(session)}` lists the notes waiting for this session.")
         raise typer.Exit(1)
 
 

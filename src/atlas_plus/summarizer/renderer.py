@@ -507,7 +507,12 @@ def _write_locked(session_file, session_log_text, updates_text, replace_session,
 
     # prepend to updates.txt
     if UPDATES_TXT.exists():
-        header_end = read_note_text(UPDATES_TXT, "utf-8-sig")
+        from atlas_plus.mcp.memory_server.routing import read_note_for_rewrite
+        try:
+            header_end = read_note_for_rewrite(UPDATES_TXT)  # cp1252 bytes were saved as replacement characters (AG146)
+        except ValueError:
+            raise RuntimeError(f"{UPDATES_TXT} is not UTF-8: re-save it as UTF-8 and retry. "
+                               "This summary was not written") from None
         if replace_session:
             header_end = remove_updates_entry(header_end, replace_session)  # the updates entry is refreshed too (AG43: six stale entries after one day)
         # find end of header block (first blank line after the header)

@@ -8,6 +8,7 @@ Commands:
 """
 
 from atlas_plus._next_step import doc as _doc  # a doc a pip install can open (AG140)
+from atlas_plus._envnames import spell_text as _spell  # settings named in the user's spelling (AG147)
 import json
 import os
 import subprocess
@@ -156,7 +157,7 @@ def _remote_check() -> tuple[str, str, str]:
     kind: unset | no-rclone | config (rclone ran but could not list its remotes) | no-remote;
     the third item is rclone's stderr (for the next step)."""
     if not RCLONE_REMOTE:
-        return "ATLAS_RCLONE_REMOTE is not set", "unset", ""
+        return _spell("ATLAS_RCLONE_REMOTE is not set"), "unset", ""  # printed by `now` (AG147: the sibling G28 cannot see)
     r = _rclone("listremotes", capture=True)
     if r.returncode == 127:
         return "rclone is not on PATH", "no-rclone", r.stderr or ""
@@ -238,8 +239,8 @@ def verify():
     """
     if not RCLONE_REMOTE:
         # The `now` path had this branch; verify printed "Remote '' not found" (FN1, final pass).
-        console.print("[red]ATLAS_RCLONE_REMOTE is not set.[/red] Name the rclone remote to verify "
-                      f"(see {_doc('CONFIGURATION.md')}, backup).")
+        console.print(_spell("[red]ATLAS_RCLONE_REMOTE is not set.[/red] Name the rclone remote to verify ")
+                      + f"(see {_doc('CONFIGURATION.md')}, backup).")
         raise typer.Exit(1)
     result = _rclone("version", capture=True)
     if result.returncode != 0:
@@ -271,24 +272,24 @@ def verify():
     if RCLONE_REMOTE not in remotes:
         # Public-facing message: name the env var and the upstream docs, not
         # a private runbook path (polish sweep, quality loop run 29).
-        console.print(
+        console.print(_spell(
             f"[red]Remote '{RCLONE_REMOTE}' not found.[/red] "
             f"Create it with `rclone config` (use a crypt remote for cloud "
             f"targets: https://rclone.org/crypt/), or point "
             f"ATLAS_RCLONE_REMOTE at an existing remote ({_doc('CONFIGURATION.md')})."
-        )
+        ))
         console.print(f"Configured remotes: {list(remotes) or '(none)'}")
         raise typer.Exit(1)
 
     remote_type = remotes.get(RCLONE_REMOTE, "unknown")
     console.print(f"[green]Remote '{RCLONE_REMOTE}' OK[/green] (type: {remote_type})")
     if remote_type != "crypt":
-        console.print(
+        console.print(_spell(
             f"[yellow]WARNING:[/yellow] remote type is '{remote_type}', not 'crypt'. "
             f"Cleartext at rest on the upstream. Wrap it in a crypt remote "
             f"(https://rclone.org/crypt/) and point ATLAS_RCLONE_REMOTE at "
             f"the crypt wrapper; see ADR-016 (docs/adr/) for why."
-        )
+        ))
 
     # Quick connectivity test
     result = _rclone("lsd", f"{RCLONE_REMOTE}:", capture=True)
@@ -355,8 +356,8 @@ def now(
             f"[red]Backup refused: {_esc(_safe(problem))}.[/red] "
             f"{_prog('atlas-backup')} copies your corpus to an rclone remote: install rclone, create a remote "
             "(a crypt remote for any cloud target: https://rclone.org/crypt/), then set "
-            "ATLAS_RCLONE_REMOTE=<name> and optionally ATLAS_RCLONE_ROOT=<folder>. "
-            "To back up without rclone, copy the corpus folder with any tool you trust "
+            + _spell("ATLAS_RCLONE_REMOTE=<name> and optionally ATLAS_RCLONE_ROOT=<folder>. ")
+            + "To back up without rclone, copy the corpus folder with any tool you trust "
             f"({_doc('GETTING-STARTED.md')}, 'Backing up'). In a container, back up the data volume instead "
             f"({_doc('HOWTO-docker.md')}, the busybox tar recipe)."
         )

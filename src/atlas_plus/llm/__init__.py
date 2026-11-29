@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 
+from atlas_plus._envnames import spell_text as _spell  # settings named in the user's spelling (AG147)
 from .anthropic import AnthropicProvider
 from .base import (AutoProvider, ChatMessage, ChatResponse, ModelProvider, ProviderError,
                    ProviderUnavailable, ToolCall, normalize_messages)
@@ -84,7 +85,7 @@ def get_provider(role: str = "brain") -> ModelProvider:
         return AutoProvider(chain)
     if _local_only() and name in ("anthropic", "claude", "openai"):
         raise ProviderError(
-            f"ATLAS_LOCAL_ONLY is on: refusing cloud provider '{name}' for role '{role}'"
+            _spell("ATLAS_LOCAL_ONLY is on: ") + f"refusing cloud provider '{name}' for role '{role}'"
         )
     cls = _REGISTRY.get(name)
     if cls is None:

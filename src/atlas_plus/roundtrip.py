@@ -46,6 +46,8 @@ import urllib.request
 from datetime import date, datetime
 from pathlib import Path
 
+from atlas_plus._envnames import spell_text as _spell  # settings named in the user's spelling (AG147)
+
 SERVER_MODULE = "atlas_plus.mcp.memory_server.server"
 
 
@@ -224,8 +226,9 @@ def _http_rpc(url: str, token: str, timeout: int, skipped: list[str]):
             if isinstance(exc, ConnectionResetError) or "10054" in _s or "forcibly closed" in _s or "Connection reset" in _s:
                 _alt = ("https://" + url[len("http://"):]) if url.startswith("http://") else url
                 raise RuntimeError(f"{method}: {url} reset the connection: if this port is a TLS proxy (Caddy, nginx), use {_alt}") from exc  # a raw WinError 10054 (AG71)
-            raise RuntimeError(f"{method}: could not reach {url}: {exc} (is the server running there? in a container it must "
-                               f"bind ATLAS_MCP_HOST=0.0.0.0; it takes about 8 s to start)") from exc
+            raise RuntimeError(f"{method}: could not reach {url}: {exc} "
+                               + _spell("(is the server running there? in a container it must "
+                                        "bind ATLAS_MCP_HOST=0.0.0.0; it takes about 8 s to start)")) from exc
         if notify:
             return None
         for text in _sse_payloads(ctype, body):
@@ -589,8 +592,8 @@ def _main_lines(argv: list[str]) -> int:
             try:
                 line = lines.get(timeout=timeout)
             except queue.Empty:
-                raise RuntimeError(f"no reply to {method} within {timeout}s (ATLAS_VERIFY_TIMEOUT); "
-                                   f"skipped stdout lines: {skipped[-5:]}; server log tail: {_stderr_tail()}")
+                raise RuntimeError(_spell(f"no reply to {method} within {timeout}s (ATLAS_VERIFY_TIMEOUT); ")
+                                   + f"skipped stdout lines: {skipped[-5:]}; server log tail: {_stderr_tail()}")
             if line == "":
                 raise RuntimeError(f"server exited during {method}; skipped stdout lines: {skipped[-5:]}; "
                                    f"log tail: {_stderr_tail()}")

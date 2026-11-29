@@ -170,8 +170,13 @@ def reset_clock(path: Path, *, today: Optional[str] = None, now_iso: Optional[st
     autonomous-write gate and version-before-edit."""
     today = today or date.today().isoformat()
     now_iso = now_iso or _now_iso()
+    from atlas_plus.mcp.memory_server.routing import read_note_for_rewrite
     try:
-        raw = read_note_text(path, "utf-8-sig")
+        raw = read_note_for_rewrite(path)  # a cp1252 note read leniently lost its accents on the rewrite (AG146)
+    except ValueError as exc:
+        import logging
+        logging.getLogger(__name__).warning("reverify: %s", exc)
+        return False
     except OSError:
         return False
     if not raw.startswith("---"):

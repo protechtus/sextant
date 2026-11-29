@@ -256,8 +256,10 @@ def claim(
     """Say what this session holds. Refused, naming the holder, when the globs or the lane meet a
     live claim of another session, unless `shared` (then it is recorded and the others are listed).
 
-    Returns `{"ok": True, "claim": {...}, "overlaps": [...]}` or
-    `{"ok": False, "refused": True, "holders": [...], "error": "..."}`.
+    Returns `{"ok": True, "claim": {...}, "overlaps": [...], "already_yours": [...], "renewed_existing": ""}` or
+    `{"ok": False, "refused": True, "holders": [...], "error": "..."}`. `already_yours` lists the ids of this
+    session's own live claims that meet the new one. When one of them holds exactly the same paths, lane and
+    shared flag, no second claim is added: that claim is renewed and its id is `renewed_existing` (AG147).
     """
     session = _name(session)
     if not session:
@@ -279,6 +281,19 @@ def claim(
             # A refusal is the board's answer, not a failed call: `reason` carries it. `error` keeps
             # the same text because clients written before `reason` existed read it.
             return {"ok": False, "refused": True, "holders": holders, "reason": why, "error": why}
+        mine = [c for c in _live(conn, now) if c["session"] == session and (
+            _globs.any_overlap(normalized, c["normalized"]) or (bool(lane) and c["lane"].casefold() == lane.casefold()))]
+        already = [c["id"] for c in mine]
+        same = next((c for c in mine if sorted(c["normalized"]) == sorted(normalized)
+                     and c["lane"].casefold() == lane.casefold() and c["shared"] == bool(shared)), None)
+        if same is not None:
+            # the asker holds exactly this already: renew it, never record a silent duplicate (AG143 F1)
+            if lease_s is not None:
+                conn.execute("UPDATE claims SET lease_s = ? WHERE id = ?", (lease, same["id"]))
+            conn.execute("UPDATE claims SET heartbeat = ?, expires = ? + lease_s WHERE session = ?", (now, now, session))
+            row = conn.execute("SELECT * FROM claims WHERE id = ?", (same["id"],)).fetchone()
+            return {"ok": True, "claim": _claim_dict(row, now), "overlaps": holders,
+                    "already_yours": already, "renewed_existing": same["id"]}
         cid = "C-" + secrets.token_hex(4)
         conn.execute(
             "INSERT INTO claims (id, session, host, cwd, intent, globs, asked, lane, shared, created, "
@@ -290,7 +305,8 @@ def claim(
         # a session that is at work is alive: its other claims move with this one
         conn.execute("UPDATE claims SET heartbeat = ?, expires = ? + lease_s WHERE session = ?", (now, now, session))
         row = conn.execute("SELECT * FROM claims WHERE id = ?", (cid,)).fetchone()
-        return {"ok": True, "claim": _claim_dict(row, now), "overlaps": holders}
+        return {"ok": True, "claim": _claim_dict(row, now), "overlaps": holders,
+                "already_yours": already, "renewed_existing": ""}
 
 
 def renew(

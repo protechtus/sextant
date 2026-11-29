@@ -376,6 +376,21 @@ def _is_safe_project(project: str) -> bool:
     return project.split(".", 1)[0].casefold() not in _RESERVED_PROJECT_NAMES
 
 
+def _decode_ticket_strict(path: Path) -> str:
+    """A ticket's text for a field rewrite: decoded as ``decode_note_bytes`` decodes it (UTF-16 with or without
+    a byte-order mark, UTF-8 with or without one, line ends kept), but bytes that are none of these raise
+    ValueError naming the file instead of turning into replacement characters that the rewrite saved (AG146).
+    Not ``routing.read_note_for_rewrite``: that one folds CRLF to LF, and a ticket's body is kept byte for byte."""
+    raw = path.read_bytes()
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff") or b"\x00" in raw[:65536]:
+        return decode_note_bytes(raw, "utf-8-sig")
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{path} is not UTF-8 (byte {exc.start}): re-save the ticket as UTF-8 and retry; "
+                         "nothing was written") from None
+
+
 def _atomic_write_text(path: Path, text: str) -> None:
     """tmp + os.replace in the same directory, so a crash never leaves half a ticket."""
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
@@ -724,8 +739,8 @@ def update_ticket_fields(ticket_id: str, updates: dict, tickets_root: Optional[P
         raise FileNotFoundError(ambiguous_hint() or f"Ticket '{ticket_id}' not found")  # the qualified ids, not "not found" (AG67)
     fields = dict(updates)
     fields["updated"] = date.today().isoformat()
+    raw = _decode_ticket_strict(t.path)  # before the version copy: a refused ticket leaves nothing behind (AG146)
     _version_or_raise(t.path)
-    raw = decode_note_bytes(t.path.read_bytes(), "utf-8-sig")
     new_text = _rewrite_fields(raw, fields)
     if new_text is None:
         raise ValueError(f"Ticket '{ticket_id}' has no frontmatter block")
@@ -778,7 +793,7 @@ def update_ticket_status(
     updates = {"status": t.status, "updated": t.updated}
     if t.reopen_count > 0:
         updates["reopen_count"] = t.reopen_count
-    raw = decode_note_bytes(t.path.read_bytes(), "utf-8-sig")
+    raw = _decode_ticket_strict(t.path)  # cp1252 bytes are refused, not saved as replacement characters (AG146)
     new_text = _rewrite_fields(raw, updates)
     if new_text is None:  # pragma: no cover - _parse_ticket already required a block
         new_text = t.to_markdown()

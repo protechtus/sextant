@@ -264,7 +264,7 @@ def run_weekly_synthesis(
         while archive.exists():
             archive = draft_path.parent / f"weekly-draft-{week}-{n}.md"
             n += 1
-        archive.write_text(read_note_text(draft_path, "utf-8-sig"), encoding="utf-8")
+        archive.write_bytes(draft_path.read_bytes())  # byte for byte: a lenient read lost accents in the only copy (AG146)
         draft_path.write_text(f"# Weekly draft -- week of {_date_str()}\n", encoding="utf-8")
     except OSError:
         pass

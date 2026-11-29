@@ -27,6 +27,8 @@ Brain's weekly decay and nightly tag jobs wrote to .memory unattended with ATLAS
 
 import os
 
+from atlas_plus._envnames import spell_text as _spell  # settings named in the user's spelling (AG147)
+
 
 # The gate is an ALLOWLIST: only these values enable writes. The original check blocked
 # a denylist (off/0/false), which meant any OTHER value -- a typo like "of"/"onn", a stray
@@ -65,10 +67,10 @@ def require_write(source: str, interactive: bool = False) -> None:
     if interactive and interactive_writes_enabled():
         return
     if interactive:
-        raise RuntimeError(
+        raise RuntimeError(_spell(
             f"Sextant {source} blocked: ATLAS_INTERACTIVE_WRITES is off. "
             "Set ATLAS_INTERACTIVE_WRITES=on (the default) to allow writes you ask for."
-        )
+        ))
     require_autonomous_writes(source)
 
 
@@ -80,11 +82,11 @@ def require_autonomous_writes(operation: str = "write") -> None:
     """
     value = os.environ.get("ATLAS_AUTONOMOUS", "off").lower()
     if value not in _ENABLED_VALUES:
-        raise RuntimeError(
+        raise RuntimeError(_spell(
             f"Sextant autonomous {operation} blocked: ATLAS_AUTONOMOUS={value!r}. "
             "Set ATLAS_AUTONOMOUS=on in the writer's own environment (an MCP registration's env block, "
             "a hook command's --env flag) to enable unattended writes."
-        )
+        ))
 
 
 def require_session_write(operation: str = "session_write") -> None:
@@ -96,11 +98,11 @@ def require_session_write(operation: str = "session_write") -> None:
         return
     session_val = os.environ.get("ATLAS_SESSION_AUTONOMOUS", "")
     general_val = os.environ.get("ATLAS_AUTONOMOUS", "off")
-    raise RuntimeError(
+    raise RuntimeError(_spell(
         f"Sextant session {operation} blocked: ATLAS_SESSION_AUTONOMOUS={session_val!r}, "
         f"ATLAS_AUTONOMOUS={general_val!r}. Set ATLAS_SESSION_AUTONOMOUS=on in the hook command's "
         "--env flag to allow the Stop hook's writes."
-    )
+    ))
 
 
 def is_session_autonomous() -> bool:

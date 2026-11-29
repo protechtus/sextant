@@ -206,7 +206,7 @@ def _main(
 _PURPOSE = {
     "": "this overview; `commands`, `setup`, `verify`, `search`, `remember` and more as subcommands",
     "backup": "mirror the corpus with rclone (verify, now, status, install)",
-    "brain": "the Brain service (port 8767)",
+    "brain": "the Brain service (a task queue for local models)",
     "brain-chat": "terminal chat against the Brain",
     "brain-worker": "the Brain's local worker",
     "claims": "claims board: who holds which files, between concurrent sessions",

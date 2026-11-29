@@ -15,6 +15,7 @@ Write discipline, same as sync/apply.py:
 from __future__ import annotations
 
 from atlas_plus._next_step import doc as _doc  # a doc a pip install can open (AG140)
+from atlas_plus._envnames import spell_text as _spell  # settings named in the user's spelling (AG147)
 import json
 import os
 import re
@@ -47,8 +48,8 @@ def source_dir(explicit: Path | str | None = None) -> Path:
     env = os.environ.get("ATLAS_INTAKE_DIR", "").strip()
     if not env:
         raise IntakeConfigError(
-            "no intake folder configured: pass --source or set ATLAS_INTAKE_DIR "
-            f"(for example the Google Drive 'Intake' folder; see {_doc('CONFIGURATION.md')})."
+            _spell("no intake folder configured: pass --source or set ATLAS_INTAKE_DIR ")
+            + f"(for example the Google Drive 'Intake' folder; see {_doc('CONFIGURATION.md')})."
         )
     return Path(env)
 

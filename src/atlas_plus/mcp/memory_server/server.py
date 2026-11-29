@@ -919,6 +919,8 @@ def claims_claim_tool(
     on (absolute, forward slashes, case folded); `folder` is the folder as you gave it. In a holder,
     `overlap` pairs your path with theirs and `same_lane` is true when its lane is the one you asked
     for. Times: `heartbeat_age_s` seconds since the last renewal, `expires_in_s` seconds left.
+    `already_yours` lists your own live claims that meet this one. When one holds exactly the same
+    paths, lane and shared flag, no second claim is added: it is renewed and `renewed_existing` is its id.
     A refusal is an answer, not a failure: isError stays false, `refused` is true, `holders` names
     who holds the overlap and `reason` says what to do next (`error` carries the same text).
     isError is true only when the call itself could not be carried out (no session, no path).

@@ -308,9 +308,9 @@ def _trim_audit(path: Path) -> None:
     try:
         if path.stat().st_size <= AUDIT_MAX_BYTES:
             return
-        lines = path.read_text(encoding="utf-8", errors="replace").splitlines(True)
+        lines = path.read_bytes().splitlines(True)  # bytes kept as they are, never replacement characters (AG146)
         tmp = path.with_suffix(".jsonl.tmp")
-        tmp.write_text("".join(lines[-AUDIT_KEEP_LINES:]), encoding="utf-8")
+        tmp.write_bytes(b"".join(lines[-AUDIT_KEEP_LINES:]))
         os.replace(tmp, path)
     except OSError:
         pass

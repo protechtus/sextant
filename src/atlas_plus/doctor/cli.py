@@ -692,6 +692,7 @@ class MemoryFile:
     not_utf8: bool = False   # decoded with replacement characters (a cp932/latin-1 note, AG17)
     bom: bool = False        # the file began with a UTF-8 byte order mark (stripped from ``text``)
     utf16_bom: bool = False  # UTF-16 with a byte order mark: read as UTF-16, converted by the next write (AG144)
+    utf16_nobom: bool = False  # certainly UTF-16 WITHOUT a mark: the reader decodes it, writes refuse it (MN102)
     bad_name: bool = False   # the file NAME is not valid UTF-8 (a legacy-encoded name, MN17)
     # the parsed frontmatter, filled by _note_fm() on first use and shared by every check
     fm_cache: dict = field(default_factory=dict, compare=False, repr=False)
@@ -792,6 +793,7 @@ def _scan_entry(md: Path, rel_path: Path, raw) -> "MemoryFile":
     not_utf8 = False
     bom = False
     utf16_bom = False
+    utf16_nobom = False
     text: Optional[str]
     if isinstance(raw, OSError):
         text = None
@@ -805,9 +807,14 @@ def _scan_entry(md: Path, rel_path: Path, raw) -> "MemoryFile":
                 text = raw.decode("utf-8-sig")
                 bom = raw.startswith(b"\xef\xbb\xbf")
         except UnicodeDecodeError:
-            from atlas_plus._readahead import decode_note_bytes
+            from atlas_plus._readahead import decode_note_bytes, utf16_without_bom
             text = decode_note_bytes(raw)
-            not_utf8 = True
+            if utf16_without_bom(raw):
+                # One accented letter (e9 00) fails the UTF-8 decode before any NUL test: doctor called the
+                # note unreadable while search found it with a clean snippet (MN102 F1).
+                utf16_nobom = True
+            else:
+                not_utf8 = True
     return MemoryFile(
         rel=str(rel_path).replace("\\", "/"),
         parts=rel_path.parts,
@@ -816,6 +823,7 @@ def _scan_entry(md: Path, rel_path: Path, raw) -> "MemoryFile":
         not_utf8=not_utf8,
         bom=bom,
         utf16_bom=utf16_bom,
+        utf16_nobom=utf16_nobom,
     )
 
 
@@ -921,7 +929,8 @@ def check_memory_corpus(scan: Optional[list["MemoryFile"]] = None) -> dict:
         result["duplicate_keys"] = _dupkeys[:10]
         result["duplicate_keys_hint"] = (f"{len(_dupkeys)} note(s) repeat a frontmatter key (two `priority:` lines after a merge, say): "
                                          "keep one of each: " + ", ".join(_dupkeys[:5]))
-    _u16 = [f.rel for f in files if f.text and "\x00" in f.text and _utf16_without_bom(root / f.rel)]
+    _u16 = [f.rel for f in files
+            if f.utf16_nobom or (f.text and "\x00" in f.text and _utf16_without_bom(root / f.rel))]
     if _u16:
         result["utf16_no_bom"] = _u16[:10]
         result["utf16_no_bom_hint"] = (f"{len(_u16)} note(s) are UTF-16 without a byte-order mark. Search reads "

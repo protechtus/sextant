@@ -2979,8 +2979,6 @@ _G26_HELPER = "src/atlas_plus/_readahead.py"
 ALLOW_G26: dict[tuple[str, str, str], str] = {
     ('src/atlas_plus/_fsutil.py', 'mode_fix', "'/proc/mounts'"):
         'a Linux kernel file, never a note',
-    ('src/atlas_plus/activity.py', '_trim', 'path'):
-        'the activity log the product writes, never a note',
     ('src/atlas_plus/brain/cli.py', '_list_cli_sessions', 'jsonl_file'):
         'a JSONL history the product writes, never a note',
     ('src/atlas_plus/brain/cli.py', '_load_cli_history_jsonl', 'path'):
@@ -3017,8 +3015,6 @@ ALLOW_G26: dict[tuple[str, str, str], str] = {
         'a lock file that holds a pid or owner token, never a note',
     ('src/atlas_plus/summarizer/renderer.py', '_lock_owner_dead', 'lock'):
         'a lock file that holds a pid or owner token, never a note',
-    ('src/atlas_plus/sync/store.py', '_trim_audit', 'path'):
-        'the sync audit log the product writes, never a note',
     ('src/atlas_plus/temporal_graph/sources.py', '_extract_tool_patterns', 'path'):
         'a client transcript (JSONL), never a note',
     ('src/atlas_plus/temporal_graph/sources.py', '_extract_transcript_metadata', 'path'):
@@ -3410,13 +3406,6 @@ def _g28_scan():
 
 # Today's remaining sites (AG142 inventory, 2026-11-29). ONLY SHRINKS: a fixed site's row is deleted.
 BASELINE_G28: dict[tuple[str, str, str], str] = {
-    ('src/atlas_plus/autonomous.py', 'require_autonomous_writes', 'ATLAS_AUTONOMOUS'): 'open 2026-11-29: the next lane wraps it in spell_text',
-    ('src/atlas_plus/autonomous.py', 'require_session_write', 'ATLAS_AUTONOMOUS'): 'open 2026-11-29: the next lane wraps it in spell_text',
-    ('src/atlas_plus/autonomous.py', 'require_session_write', 'ATLAS_SESSION_AUTONOMOUS'): 'open 2026-11-29: the next lane wraps it in spell_text',
-    ('src/atlas_plus/autonomous.py', 'require_write', 'ATLAS_INTERACTIVE_WRITES'): 'open 2026-11-29: the next lane wraps it in spell_text',
-    ('src/atlas_plus/backup.py', 'now', 'ATLAS_RCLONE_REMOTE'): 'open 2026-11-29: the next lane wraps it in spell_text',
-    ('src/atlas_plus/backup.py', 'now', 'ATLAS_RCLONE_ROOT'): 'open 2026-11-29: the next lane wraps it in spell_text',
-    ('src/atlas_plus/backup.py', 'verify', 'ATLAS_RCLONE_REMOTE'): 'open 2026-11-29: the next lane wraps it in spell_text',
     ('src/atlas_plus/brain/cli.py', '_approve_fact', 'ATLAS_AUTONOMOUS'): 'locked 2026-11-29',
     ('src/atlas_plus/brain/cli.py', '_save_fact', 'ATLAS_AUTONOMOUS'): 'locked 2026-11-29',
     ('src/atlas_plus/brain/cli.py', '_show_digest', 'ATLAS_DIGEST_RESULTS'): 'locked 2026-11-29',
@@ -3435,14 +3424,10 @@ BASELINE_G28: dict[tuple[str, str, str], str] = {
     ('src/atlas_plus/curation/cli.py', 'cmd_duplicates', 'ATLAS_DUPLICATES_EXACT'): 'locked 2026-11-29',
     ('src/atlas_plus/curation/nightly_contradiction_check.py', 'main', 'ATLAS_AUTONOMOUS'): 'open 2026-11-29: the next lane wraps it in spell_text',
     ('src/atlas_plus/curation/reflexion_loop.py', 'main', 'ATLAS_AUTONOMOUS'): 'locked 2026-11-29',
-    ('src/atlas_plus/intake/engine.py', 'source_dir', 'ATLAS_INTAKE_DIR'): 'open 2026-11-29: the next lane wraps it in spell_text',
-    ('src/atlas_plus/llm/__init__.py', 'get_provider', 'ATLAS_LOCAL_ONLY'): 'open 2026-11-29: the next lane wraps it in spell_text',
     ('src/atlas_plus/mcp/memory_server/embeddings.py', '__init__', 'ATLAS_EMBED_URL'): 'open 2026-11-29: the next lane wraps it in spell_text',
     ('src/atlas_plus/ntfy/inbound.py', 'main', 'ATLAS_NTFY_CMD_SECRET'): 'open 2026-11-29: the next lane wraps it in spell_text',
     ('src/atlas_plus/ntfy/inbound.py', 'main', 'ATLAS_NTFY_CMD_TOPIC'): 'open 2026-11-29: the next lane wraps it in spell_text',
     ('src/atlas_plus/ntfy/inbound.py', 'main', 'ATLAS_NTFY_TOPIC'): 'open 2026-11-29: the next lane wraps it in spell_text',
-    ('src/atlas_plus/roundtrip.py', 'rpc', 'ATLAS_MCP_HOST'): 'open 2026-11-29: the next lane wraps it in spell_text',
-    ('src/atlas_plus/roundtrip.py', 'rpc', 'ATLAS_VERIFY_TIMEOUT'): 'open 2026-11-29: the next lane wraps it in spell_text',
     ('src/atlas_plus/summarizer/cli.py', 'main', 'ATLAS_AUTONOMOUS'): 'open 2026-11-29: the next lane wraps it in spell_text',
     ('src/atlas_plus/summarizer/cli.py', 'main', 'ATLAS_SESSION_AUTONOMOUS'): 'open 2026-11-29: the next lane wraps it in spell_text',
     ('src/atlas_plus/summarizer/cli.py', 'main', 'ATLAS_SUMMARIZER_MODEL'): 'open 2026-11-29: the next lane wraps it in spell_text',
@@ -3506,3 +3491,192 @@ def test_g28_self_test_flags_planted_offenders():
     assert _g28_hits(planted) == [(4, "a", "ATLAS_MEMORY_ROOT"), (6, "b", "ATLAS_SYNC_HUB"),
                                   (8, "c", "ATLAS_MCP_TOKEN"), (14, "f", "ATLAS_STATE_DIR")]
     assert _g28_hits("def f(:\n") == []
+
+
+# ----------------------------------------------------------------------------------------------
+# LES-G29  a function that reads a note leniently does not write it back (AG146, SEX-053, LES-103)
+#   G26 and G27 sent every lenient note read through `read_note_text` / `decode_note_bytes`, which
+#   decode UTF-16 and UTF-8 and turn any other byte into a replacement character. That is right for a
+#   reader (search, a report) and wrong for a writer: `memory_confirm` read a cp1252 note that way and
+#   saved the text back, so every accented letter was lost (AG144 F2), and the decay-clock reset, the
+#   ticket rewrites, the anti-memory append and the updates.txt prepend did the same (AG146). A writer
+#   reads with `routing.read_note_for_rewrite` (or a store's own strict decode), which refuses such
+#   bytes and names the file. This guardrail finds, by AST over the shipped `src/atlas_plus` of THIS
+#   tree, every function (the innermost `def`) that both reads leniently (`read_note_text`,
+#   `decode_note_bytes`, `read_text`/`open`/`.decode` with errors="replace") and writes a file
+#   (`write_text`, `write_bytes`, `_atomic_write_text`, `_atomic_write`, `os.replace`, an `open` for
+#   writing). Each hit, keyed (file, function), must be on
+#     ALLOW_G29:    it does not write the lenient text back; the reason starts with one of
+#                   _G29_REASONS ("writes another file: <which>", "writes from a strict re-read: <how>",
+#                   "writes new text, not the text it read: <which>"); or
+#     PENDING_G29:  a same-file rewrite not fixed yet; a BASELINE that only shrinks (rows in files a
+#                   sweep may not touch say "locked 2026-11-29").
+#   A new hit in neither list fails, and so does a row whose file is present but whose hit is gone (the
+#   lists cannot rot; a row for a file absent from this tree is not checked). The file set is the one
+#   the public build ships (the G26 reading of `scripts/public_exclude.txt`); `_readahead.py` is the
+#   helper and is not scanned.
+# ----------------------------------------------------------------------------------------------
+_G29_LENIENT_FUNCS = {"read_note_text", "decode_note_bytes", "read_or_error"}
+_G29_REASONS = ("writes another file: ", "writes from a strict re-read: ", "writes new text, not the text it read: ")
+_G29_WRITE_FUNCS = {"write_text", "write_bytes", "_atomic_write_text", "_atomic_write", "atomic_write_text"}
+
+ALLOW_G29: dict[tuple[str, str], str] = {
+    ('src/atlas_plus/brain/research.py', 'inject_cross_refs'):
+        'writes another file: the report, read strictly; the lenient read is a referenced note (locked 2026-11-29)',
+    ('src/atlas_plus/curation/cli.py', 'cmd_convergence'):
+        'writes another file: the convergence report (locked 2026-11-29)',
+    ('src/atlas_plus/mcp/memory_server/tools/anti.py', 'propagate_anti_rejection'):
+        'writes from a strict re-read: read_note_for_rewrite under the write lock (AG144)',
+    ('src/atlas_plus/web/app.py', 'memory_file_write'):
+        "writes new text, not the text it read: the editor's content; the lenient decode only compares line ends (locked 2026-11-29)",
+    ('src/atlas_plus/curation/weekly_report.py', '_generate_report'):
+        'writes another file: the weekly report under the state folder',
+    ('src/atlas_plus/curation/weekly_synthesis.py', 'run_weekly_synthesis'):
+        'writes another file: the week synthesis, and the archive copy is the draft bytes',
+    ('src/atlas_plus/doctor/cli.py', 'record_trends_snapshot'):
+        'writes another file: memory-trends.jsonl in the state folder',
+    ('src/atlas_plus/summarizer/loader.py', 'count_session_turns'):
+        'writes another file: the turn-count cache, never the transcript it counts',
+    ('src/atlas_plus/summarizer/renderer.py', 'write_outputs'):
+        'writes new text, not the text it read: the rollback puts back the bytes it took; the lenient read only looks for the session marker (AG146)',
+}
+
+PENDING_G29: dict[tuple[str, str], str] = {
+    ('src/atlas_plus/brain/research.py', '_apply_quality_gate'):
+        'rewrites the report it read with errors="replace" (locked 2026-11-29)',
+    ('src/atlas_plus/telegram/job_poller.py', '_write_result'):
+        'appends the Brain result to the ticket it read with read_note_text (locked 2026-11-29)',
+}
+
+
+def _g29_lenient(n) -> bool:
+    f = n.func
+    name = getattr(f, "attr", None) or getattr(f, "id", "")
+    if name in _G29_LENIENT_FUNCS:
+        return True
+    if _g26_call(n) is not None:   # read_text / open with errors="replace"
+        return True
+    if name == "decode":
+        e = {k.arg: k.value for k in n.keywords if k.arg}.get("errors")
+        if e is None and len(n.args) > 1:
+            e = n.args[1]
+        return isinstance(e, _g26_ast.Constant) and e.value == "replace"
+    return False
+
+
+def _g29_writes(n) -> bool:
+    f = n.func
+    name = getattr(f, "attr", None) or getattr(f, "id", "")
+    if name in _G29_WRITE_FUNCS:
+        return True
+    if name == "replace" and isinstance(f, _g26_ast.Attribute) and isinstance(f.value, _g26_ast.Name) \
+            and f.value.id == "os":
+        return True
+    if name == "open":
+        mode = {k.arg: k.value for k in n.keywords if k.arg}.get("mode")
+        if mode is None:
+            mode = n.args[1] if len(n.args) > 1 and not isinstance(f, _g26_ast.Attribute) else \
+                (n.args[0] if n.args and isinstance(f, _g26_ast.Attribute) else None)
+        return isinstance(mode, _g26_ast.Constant) and isinstance(mode.value, str) \
+            and any(c in mode.value for c in "wax+")
+    return False
+
+
+def _g29_hits(text: str) -> dict:
+    """{function: (first lenient read line, first write line)} for every function that does both."""
+    try:
+        tree = _g26_ast.parse(text)
+    except SyntaxError:
+        return {}
+    reads, writes = {}, {}
+
+    def visit(node, fn):
+        for child in _g26_ast.iter_child_nodes(node):
+            name = fn
+            if isinstance(child, (_g26_ast.FunctionDef, _g26_ast.AsyncFunctionDef)):
+                name = child.name
+            if isinstance(child, _g26_ast.Call):
+                if _g29_lenient(child):
+                    reads.setdefault(fn, child.lineno)
+                if _g29_writes(child):
+                    writes.setdefault(fn, child.lineno)
+            visit(child, name)
+
+    visit(tree, "<module>")
+    return {fn: (reads[fn], writes[fn]) for fn in sorted(set(reads) & set(writes))}
+
+
+def _g29_scan():
+    excl = _g26_excluded()
+    seen, hits = set(), {}
+    for p in sorted((_G26_REPO / "src" / "atlas_plus").rglob("*.py")):
+        rel = p.relative_to(_G26_REPO).as_posix()
+        if rel == _G26_HELPER or not _g26_shipped(rel, excl):
+            continue
+        seen.add(rel)
+        for fn, lines in _g29_hits(p.read_text(encoding="utf-8")).items():
+            hits[(rel, fn)] = lines
+    return hits, seen
+
+
+def test_g29_a_lenient_reader_does_not_write_the_note_back():
+    for key, why in ALLOW_G29.items():
+        assert any(why.startswith(r) and why[len(r):].strip() for r in _G29_REASONS), \
+            f"ALLOW_G29 {key}: the reason starts with one of {_G29_REASONS} and names the file or the text"
+    for key, why in PENDING_G29.items():
+        assert why.strip(), f"PENDING_G29 {key} needs a reason"
+    assert not set(ALLOW_G29) & set(PENDING_G29), "a row is in both lists"
+    hits, seen = _g29_scan()
+    known = set(ALLOW_G29) | set(PENDING_G29)
+    offenders = [f"{rel}: {fn}() reads leniently at line {r} and writes at line {w}"
+                 for (rel, fn), (r, w) in sorted(hits.items()) if (rel, fn) not in known]
+    stale = [str(k) for k in sorted(known) if k[0] in seen and k not in hits]
+    assert not offenders, (
+        "LES-G29: a function reads a note with replacement characters and writes a file. If it writes the "
+        "note back, read it with routing.read_note_for_rewrite (it refuses bytes that are not UTF-8 or "
+        "UTF-16 and names the file); if it writes another file, add a row to ALLOW_G29 that says "
+        "'writes another file: <which>':\n  " + "\n  ".join(offenders))
+    assert not stale, "LES-G29: rows whose hit is gone (delete them; PENDING_G29 only shrinks):\n  " + "\n  ".join(stale)
+
+
+def test_g29_self_test_flags_planted_offenders():
+    planted = (
+        "import os\n"
+        "def confirm(p):\n"
+        "    t = read_note_text(p)\n"                                         # 3 lenient
+        "    _atomic_write_text(p, t + 'x')\n"                                # 4 write: offender
+        "def stamp(p):\n"
+        "    t = p.read_bytes().decode('utf-8', 'replace')\n"                 # 6 lenient (positional)
+        "    p.write_text(t)\n"                                               # 7 offender
+        "def trim(p):\n"
+        "    lines = p.read_text(encoding='utf-8', errors='replace')\n"      # 9 lenient
+        "    with open(p.with_suffix('.tmp'), 'w') as fh:\n"                  # 10 open for writing
+        "        fh.write(lines)\n"
+        "    os.replace(p.with_suffix('.tmp'), p)\n"
+        "def strict(p):\n"
+        "    t = read_note_for_rewrite(p)\n"                                  # strict: not this rule
+        "    p.write_text(t)\n"
+        "def reader(p):\n"
+        "    return read_note_text(p)\n"                                      # reads only
+        "def outer(p):\n"
+        "    t = decode_note_bytes(p.read_bytes())\n"                         # 19 lenient in outer
+        "    def inner(q):\n"
+        "        q.write_bytes(b'')\n"                                        # the write is inner's
+        "    return t\n"
+        "def appender(p):\n"
+        "    t = read_note_text(p)\n"                                         # 24
+        "    with p.open('a', encoding='utf-8') as fh:\n"                    # 25 open for appending
+        "        fh.write(t)\n"
+    )
+    assert _g29_hits(planted) == {"confirm": (3, 4), "stamp": (6, 7), "trim": (9, 10), "appender": (24, 25)}
+
+
+def test_g29_self_test_the_scan_sees_this_tree():
+    hits, seen = _g29_scan()
+    assert "src/atlas_plus/mcp/memory_server/routing.py" in seen and _G26_HELPER not in seen
+    # the writers AG144 and AG146 moved to the strict reader are no hit any more
+    for key in (("src/atlas_plus/mcp/memory_server/routing.py", "confirm_fact"),
+                ("src/atlas_plus/curation/reverify.py", "reset_clock"),
+                ("src/atlas_plus/tickets/store.py", "update_ticket_status")):
+        if key[0] in seen:
+            assert key not in hits, key

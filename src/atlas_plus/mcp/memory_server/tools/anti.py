@@ -296,7 +296,8 @@ def anti_remember(
     try:
         with _write_lock(target):
             if target.exists():
-                existing = read_note_text(target, "utf-8-sig")
+                from ..routing import read_note_for_rewrite
+                existing = read_note_for_rewrite(target)  # raises ValueError naming the file (AG146)
                 # Check for duplicate
                 if reject_pattern.strip().lower() in existing.lower():
                     already_recorded = True
@@ -317,6 +318,8 @@ def anti_remember(
                     target,
                     f"---\n{header_text}\n---\n\n# Do not suggest\n\n---\n{first_entry}\n",
                 )
+    except ValueError as e:  # the anti file is not UTF-8: nothing was written (AG146)
+        return {"ok": False, "file": str(target), "error": str(e), "propagated": 0}
     except (OSError, RuntimeError) as e:
         return {"ok": False, "file": None, "error": f"write failed: {e}"}
     if not already_recorded:

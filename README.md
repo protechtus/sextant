@@ -128,7 +128,7 @@ Using Codex CLI or opencode instead? `sextant setup --client codex` and
 
 Prefer containers? Generate a `.env` with your keys first (at minimum
 `ATLAS_MCP_TOKEN`; `ATLAS_WEB_API_KEY` for the dashboard; `docker-compose.yml`
-reads these two names exactly as written, so in `.env` keep the `ATLAS_` spelling), then
+reads every setting by its `ATLAS_` name, so in `.env` keep the `ATLAS_` spelling for all of them), then
 `docker compose up -d mcp web` -- both steps in [docs/HOWTO-docker.md](https://github.com/protechtus/sextant/blob/main/docs/HOWTO-docker.md).
 
 **Installed with `pip install sextant-ai` (the block at the top)? You are done installing: skip the clone
@@ -361,8 +361,8 @@ answers `"status": "degraded"` instead, the reply's `hint` says why --
 usually `sextant-init` was skipped, or an `ATLAS_MEMORY_ROOT` override
 never reached the server (see the note below the quickstart). If the tool
 is missing entirely: restart Claude Code first, then `claude mcp list`;
-a failed row means re-registering from inside the clone
-(`claude mcp remove -s user sextant`, then the add command again).
+a failed row means registering again
+(`claude mcp remove -s user sextant`, then the line `sextant setup` printed for your client).
 (Undo later with `claude mcp remove -s user sextant` -- the full removal
 walkthrough is in the Uninstalling section of
 [docs/GETTING-STARTED.md](https://github.com/protechtus/sextant/blob/main/docs/GETTING-STARTED.md).)
@@ -562,8 +562,8 @@ One more `sextant-*` script has no `atlas-*` twin: `sextant-versions` (report or
 history copies every write makes). `sextant-session-start` (alias `atlas-session-start`) is the SessionStart hook's
 entry point, and `sextant-fts-rebuild` (alias `atlas-fts-rebuild`) rebuilds the keyword index.
 
-(`sextant commands` lists everything installed: the `sextant-*` names first, then the
-older `atlas-*` names.)
+(`sextant commands` lists every `sextant-*` command installed; `sextant commands --all` adds the
+older `atlas-*` names and the module each one runs.)
 
 ## Security model, honestly
 
