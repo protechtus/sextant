@@ -73,6 +73,9 @@ client stops at the first failed request, prints one line with what was transfer
 transferred, and exits 1. Check that the hub is running and that this machine can reach it, then
 run `sextant-sync sync` again: it resumes. On a slow link a request may take long; the client gives
 up only when a single read or write waits `ATLAS_SYNC_TIMEOUT` seconds (default 120), and says so.
+If the run cannot start at all (the hub is not reachable, is busy, does not answer, or stops in the
+middle of its first answer), `sync` prints one line that begins "sync refused:", changes nothing and
+exits 2.
 
 If you ran `sextant-init` on the device, its template `identity/user.md`
 differs from the hub's real one, so the very first sync reports a
@@ -120,7 +123,8 @@ under a subdirectory of `_atlas/` never syncs, so archiving it there is safe.
 The `sync` output names the parked path.
 
 Exit codes: a parked conflict is not an error. `sextant-sync plan`, `sync` and `status` exit 0
-when a conflict is parked or still pending (`sync` exits 1 only when a transfer failed);
+when a conflict is parked or still pending (`sync` exits 1 when a transfer failed, and 2 when it
+could not start: nothing was changed);
 `sextant-sync checkin` exits 1 while your corpus and the hub's differ, which includes an
 unresolved conflict. A script that must stop on a conflict looks for the `CONFLICT:` lines of
 `plan` and `sync`, or the `UNRESOLVED CONFLICTS` line of `status`.

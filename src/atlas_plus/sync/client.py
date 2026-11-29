@@ -452,11 +452,10 @@ class SyncClient:
         say so and name the next step, in place of "HTTP 503: Service Unavailable"."""
         if response.status_code == 503:
             raise SyncClientError(
-                f"{verb} {path}: {self._hub_label()} is busy (HTTP 503) and took no new request. "
-                + _spell("A hub answers this when it already holds as many connections as "
-                         "ATLAS_SYNC_MAX_CONNECTIONS allows. "
-                         f"Next: run `{_sync_cmd()} sync` again in a minute; if it keeps happening, "
-                         "raise ATLAS_SYNC_MAX_CONNECTIONS on the hub"))
+                f"{verb} {path}: {self._hub_label()} is busy (HTTP 503). It already holds as many connections "
+                "as its limit allows. Nothing was changed. "
+                + _spell(f"Next: run `{_sync_cmd()} sync` again in a minute. If it keeps happening, "
+                         "raise ATLAS_SYNC_MAX_CONNECTIONS on the hub."))
 
     def _get(self, path: str, **kwargs) -> httpx.Response:
         try:

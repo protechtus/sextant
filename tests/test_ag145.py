@@ -57,9 +57,10 @@ class _Server:
         self.thread.join(OUTER)
 
 
-def _ask(port: int, token: str, rel: str) -> socket.socket:
+def _ask(port: int, token: str, rel: str, small_window: bool = True) -> socket.socket:
     s = socket.socket()
-    s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)  # a small window, so the hub's side fills up
+    if small_window:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)  # a small window, so the hub's side fills up
     s.settimeout(OUTER)
     s.connect(("127.0.0.1", port))
     s.sendall(("GET /sync/v1/file?path=%s HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nAuthorization: Bearer %s\r\n\r\n"
@@ -117,10 +118,13 @@ def test_slow_reader_that_keeps_moving_gets_the_whole_file(hub, monkeypatch, cap
     token, corpus = hub
     content = bytes(range(256)) * 4096  # 1 MiB
     (corpus / "projects" / "slow.md").write_bytes(content)
-    monkeypatch.setenv("ATLAS_SYNC_BODY_TIMEOUT", "2")
+    monkeypatch.setenv("ATLAS_SYNC_BODY_TIMEOUT", "4")
     caplog.set_level(logging.WARNING, logger="atlas_plus.sync.api")
     with _Server() as port:
-        s = _ask(port, token, "projects/slow.md")
+        # The system's default receive buffer: with a 4 KB one, macOS's own flow control stalled for longer than
+        # the limit while this reader kept reading (CI, twice), which measures the runner and not the hub. The
+        # hub's rule itself is pinned without a socket in tests/test_ag145_progress.py.
+        s = _ask(port, token, "projects/slow.md", small_window=False)
         raw = b""
         try:
             while True:
