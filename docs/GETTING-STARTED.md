@@ -511,8 +511,8 @@ and then re-run the registration: `claude mcp add` refuses a name that
 already exists). The pip
 reinstall is what makes any NEW `sextant-*` commands appear, so do not
 skip it. A PyPI install (`pip install sextant-ai`) updates with `pip install -U sextant-ai`.
-From source, a `pip install git+...` install does not update with `-U` while every build is
-version 0.1.0: `pip install --force-reinstall --no-deps git+https://github.com/protechtus/sextant`.
+From source, a `pip install git+...` install does not update with `-U`, and over an installed
+release it installs nothing, because main carries the release's version number: `pip install --force-reinstall --no-deps git+https://github.com/protechtus/sextant`.
 A copy installed with `pip install .` inside a clone (not editable) updates with `git pull` in that clone and
 `pip install -U .` there again; `sextant upgrade` prints the line that fits how your copy was installed.
 Local edits in the clone? `git stash` before pulling, `git stash pop`
@@ -644,3 +644,11 @@ older build rebuilt the index; no command is needed.
   and each runs for every session: set `ATLAS_HOOK_SCOPE` to each install's project
   directories before running its `sextant setup` (it bakes the scope into the hook
   commands), or merge only one install's hooks.
+
+## Which text encodings a note may have
+
+Notes may be UTF-8 (with or without a byte-order mark) or UTF-16 with a byte-order mark (what Windows
+Notepad calls "Unicode"): Sextant reads all three. The first time a tool writes to a UTF-16 note it saves
+the note as UTF-8 with LF line ends; the version copy made before the write keeps the original bytes.
+UTF-16 without a byte-order mark is not read, and a tool refuses to write to such a note: re-save it as
+UTF-8.

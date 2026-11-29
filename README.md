@@ -24,7 +24,7 @@ sextant verify                                        # proves the round-trip; y
 One command per line (no `&&`: PowerShell 5.1 has none), about ten minutes, Python 3.11 or newer. Have your client installed
 first (Claude Code: `claude --version` prints a version); nothing here installs it. The full walk-through is in
 [Quickstart](#quickstart) below. The package on PyPI is `sextant-ai` (first release: `0.1.0`). For the newest build between
-releases, replace that line with `pip install git+https://github.com/protechtus/sextant`.
+releases, replace that line with `pip install git+https://github.com/protechtus/sextant`; over an installed release add `--force-reinstall --no-deps` (main carries the release's version number, so pip otherwise answers "Requirement already satisfied" and installs nothing).
 In WSL, make the folder and its `.venv` in the Linux home (for example `~/sextant`), not under `/mnt/c`: on a Windows
 drive the install takes about ten times as long and every command starts slowly.
 

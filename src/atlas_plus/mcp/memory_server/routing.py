@@ -197,6 +197,14 @@ def _read_note_strict(target: Path) -> str:
     return raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
 
 
+def _refuse_nul(target: Path, text: str) -> None:
+    """A note that decodes as UTF-8 but holds NUL characters is UTF-16 saved without a byte-order mark:
+    rewriting it as text turns each CRLF into two line ends and mixes two encodings (MN100)."""
+    if "\x00" in text:
+        raise ValueError(f"{target} holds NUL bytes (UTF-16 without a byte-order mark?): re-save the note as "
+                         "UTF-8 and retry; nothing was written")
+
+
 def locked_atomic_rewrite(target: Path, fn: "Callable[[str], str]") -> None:
     """Read-modify-write ``target`` under the cross-process write lock.
 
@@ -214,6 +222,7 @@ def locked_atomic_rewrite(target: Path, fn: "Callable[[str], str]") -> None:
         except UnicodeDecodeError as exc:
             raise ValueError(f"{target} is not UTF-8 (byte {exc.start}): re-save the note as UTF-8 and "
                              "retry; nothing was written") from None
+        _refuse_nul(target, current)
         updated = fn(current)
         if updated == current and target.exists():
             return
@@ -1045,6 +1054,7 @@ def append_fact(
             # The old message was the codec's own line with no file name (AG17, sweep 11).
             raise ValueError(f"{target} is not UTF-8 (byte {exc.start}): re-save the note as UTF-8 and "
                              "retry; nothing was written") from None
+        _refuse_nul(target, raw)
         raw = _update_frontmatter_field(raw, "updated", date_str)
         raw = _update_frontmatter_field(raw, "last_confirmed", date_str)
 
@@ -1082,6 +1092,7 @@ def confirm_fact(target: Path, source: str = "agent") -> bool:
     date_str = date.today().isoformat()
     with _write_lock(target):
         raw = read_note_text(target, "utf-8-sig")
+        _refuse_nul(target, raw)
         raw = _update_frontmatter_field(raw, "updated", date_str)
         raw = _update_frontmatter_field(raw, "last_confirmed", date_str)
         if "decisions" in target.parts:

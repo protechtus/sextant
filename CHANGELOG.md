@@ -129,6 +129,15 @@ public tree.
 - The MCP tools that read a note (`memory_read`, `memory_frontmatter`, `memory_list`,
   `memory_list_confirmed`, the decision, skill, persona and rejection tools, the embedder), the prime hook
   and the identity lookup return the text of a UTF-16 note; they returned replacement characters (AG137).
+  Not yet: the identity block of the session-start context still asks you to re-save a UTF-16
+  `identity/user.md` as UTF-8.
+- If you ran 0.1.1 or older and an agent confirmed or marked a note that Notepad saved as "Unicode", that
+  note now starts with two replacement characters and its non-ASCII letters are gone. The original is in
+  the version copy beside your corpus (`versions/<same path>_<date>_v1.md`): copy it back (MN100).
+- `memory_confirm` and `memory_remember` refuse a note saved as UTF-16 WITHOUT a byte-order mark (its
+  text holds NUL characters) and leave it untouched; they reported success, turned every CRLF into two
+  line ends, and `memory_remember` appended UTF-8 behind the UTF-16 bytes (MN100, sweep 41).
+- A tool write to a UTF-16 note saves it as UTF-8 with LF line ends (the text is kept exactly).
 - A sync that stops because the network dropped or a request timed out no longer tells you to start a
   hub that is running (MN99, sweep 41). The line says to check that the hub is running and that this
   machine can reach it; a timeout says `did not answer within N s`, that a slow link or a busy hub is
