@@ -27,6 +27,7 @@ Report written to .atlas/weekly-synthesis-report-YYYY-MM-DD.json.
 
 from __future__ import annotations
 
+from atlas_plus._readahead import read_note_text
 from atlas_plus._fsutil import make_private_dir
 import json
 import os
@@ -104,7 +105,7 @@ def _latest_session_text(sessions_dir: Optional[Path] = None) -> tuple[str, str]
         return "", ""
     latest = candidates[0]
     try:
-        text = latest.read_text(encoding="utf-8", errors="replace")
+        text = read_note_text(latest, "utf-8-sig")
     except OSError:
         return "", ""
     # Strip frontmatter
@@ -214,7 +215,7 @@ def run_weekly_synthesis(
     if not draft_path.exists():
         return {"status": "no_draft", "week": week, "written": False}
 
-    draft_text = draft_path.read_text(encoding="utf-8", errors="replace").strip()
+    draft_text = read_note_text(draft_path, "utf-8-sig").strip()
     body_lines = [ln for ln in draft_text.splitlines() if ln.strip() and not ln.startswith("# Weekly draft")]
     if not draft_text or not body_lines:
         # Only the reset header: nothing happened this week (a same-week rerun used to
@@ -263,7 +264,7 @@ def run_weekly_synthesis(
         while archive.exists():
             archive = draft_path.parent / f"weekly-draft-{week}-{n}.md"
             n += 1
-        archive.write_text(draft_path.read_text(encoding="utf-8", errors="replace"), encoding="utf-8")
+        archive.write_text(read_note_text(draft_path, "utf-8-sig"), encoding="utf-8")
         draft_path.write_text(f"# Weekly draft -- week of {_date_str()}\n", encoding="utf-8")
     except OSError:
         pass

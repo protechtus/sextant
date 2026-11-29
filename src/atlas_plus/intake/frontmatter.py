@@ -53,7 +53,8 @@ def _read_head_frontmatter(path: Path) -> dict:
             head = f.read(MAX_HEAD_BYTES)
     except OSError:
         return {}
-    text = head.decode("utf-8", errors="replace").lstrip("﻿")
+    from atlas_plus._readahead import decode_note_bytes
+    text = decode_note_bytes(head, "utf-8-sig").lstrip("﻿")
     fm, _ = parse_frontmatter(text)
     return fm
 

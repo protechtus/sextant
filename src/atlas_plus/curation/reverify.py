@@ -20,6 +20,7 @@ caller gates it behind the autonomous kill-switch); reverify_fact() never writes
 
 from __future__ import annotations
 
+from atlas_plus._readahead import read_note_text
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
@@ -170,7 +171,7 @@ def reset_clock(path: Path, *, today: Optional[str] = None, now_iso: Optional[st
     today = today or date.today().isoformat()
     now_iso = now_iso or _now_iso()
     try:
-        raw = path.read_text(encoding="utf-8", errors="replace")
+        raw = read_note_text(path, "utf-8-sig")
     except OSError:
         return False
     if not raw.startswith("---"):
@@ -266,7 +267,7 @@ def run_reverification(
         def load_content(c):
             from atlas_plus.mcp.memory_server.config import MEMORY_ROOT
             try:
-                return (MEMORY_ROOT / c.path).read_text(encoding="utf-8", errors="replace")
+                return read_note_text(MEMORY_ROOT / c.path, "utf-8-sig")
             except OSError:
                 return ""
 

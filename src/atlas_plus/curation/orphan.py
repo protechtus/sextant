@@ -122,7 +122,7 @@ def _build_inbound_refs(memory_root: Path, on_text=None, read=None,
 
     # Read ahead on threads (a note outside the file cache costs milliseconds to open; SEX-046). A
     # caller's own `read` already holds the texts, so it runs in line.
-    texts = read_texts(all_files, read=_given, threads=1) if read is not None else read_texts(all_files)
+    texts = read_texts(all_files, read=_given, threads=1) if read is not None else read_texts(all_files, "utf-8-sig")
     for md_file, content in texts:
         if isinstance(content, OSError):
             continue

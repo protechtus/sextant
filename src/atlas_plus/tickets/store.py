@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from atlas_plus._readahead import decode_note_bytes, read_note_text
 import os
 import re
 import time
@@ -115,7 +116,7 @@ def _split_frontmatter(text: str) -> Optional[tuple[list[str], int]]:
 
 def _parse_ticket(path: Path) -> Optional[Ticket]:
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        text = read_note_text(path, "utf-8-sig")
         split = _split_frontmatter(text)
         if split is None:
             return None
@@ -724,7 +725,7 @@ def update_ticket_fields(ticket_id: str, updates: dict, tickets_root: Optional[P
     fields = dict(updates)
     fields["updated"] = date.today().isoformat()
     _version_or_raise(t.path)
-    raw = t.path.read_bytes().decode("utf-8", errors="replace")
+    raw = decode_note_bytes(t.path.read_bytes(), "utf-8-sig")
     new_text = _rewrite_fields(raw, fields)
     if new_text is None:
         raise ValueError(f"Ticket '{ticket_id}' has no frontmatter block")
@@ -777,7 +778,7 @@ def update_ticket_status(
     updates = {"status": t.status, "updated": t.updated}
     if t.reopen_count > 0:
         updates["reopen_count"] = t.reopen_count
-    raw = t.path.read_bytes().decode("utf-8", errors="replace")
+    raw = decode_note_bytes(t.path.read_bytes(), "utf-8-sig")
     new_text = _rewrite_fields(raw, updates)
     if new_text is None:  # pragma: no cover - _parse_ticket already required a block
         new_text = t.to_markdown()

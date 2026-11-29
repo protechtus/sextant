@@ -14,6 +14,7 @@ Archive, anti, gaps, and sync directories are skipped.
 
 from __future__ import annotations
 
+from atlas_plus._readahead import read_note_text
 import re
 from pathlib import Path
 
@@ -54,7 +55,7 @@ def build_reference_graph(memory_root: Path, read=None) -> dict[str, list[str]]:
     for md_file in all_files:
         try:
             content = (read(md_file) if read is not None
-                       else md_file.read_text(encoding="utf-8", errors="replace"))
+                       else read_note_text(md_file, "utf-8-sig"))
         except OSError:
             continue
 

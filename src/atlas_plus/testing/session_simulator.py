@@ -7,6 +7,7 @@ then runs suggest_facts and captures session_start output.
 
 from __future__ import annotations
 
+from atlas_plus._readahead import read_note_text
 import io
 import os
 import sys
@@ -199,7 +200,7 @@ def memory_contains_phrase(memory_root: Path, phrase: str) -> bool:
     phrase_lower = phrase.lower()
     for f in memory_root.rglob("*.md"):
         try:
-            if phrase_lower in f.read_text(encoding="utf-8", errors="replace").lower():
+            if phrase_lower in read_note_text(f, "utf-8-sig").lower():
                 return True
         except OSError:
             pass
@@ -212,7 +213,7 @@ def find_fact_in_memory(memory_root: Path, key_phrase: str) -> list[Path]:
     found = []
     for f in memory_root.rglob("*.md"):
         try:
-            if phrase_lower in f.read_text(encoding="utf-8", errors="replace").lower():
+            if phrase_lower in read_note_text(f, "utf-8-sig").lower():
                 found.append(f)
         except OSError:
             pass

@@ -20,6 +20,7 @@ Env vars:
 
 from __future__ import annotations
 
+from atlas_plus._readahead import read_note_text
 import json
 import os
 import re
@@ -322,7 +323,7 @@ def _load_memory_corpus(root: Path) -> list[tuple[str, set[str]]]:
         if f.name.startswith("_"):
             continue
         try:
-            text = f.read_text(encoding="utf-8", errors="replace")
+            text = read_note_text(f, "utf-8-sig")
         except OSError:
             continue
         tokens = _tokenize(text)
@@ -489,7 +490,7 @@ def _fact_already_there(scope: str, fact: str, threshold: float = 1.0) -> bool:
         want = _fact_tokens(fact)
         if not want:
             return False
-        for line in target.read_text(encoding="utf-8", errors="replace").splitlines():
+        for line in read_note_text(target, "utf-8-sig").splitlines():
             body = re.sub(r"<!--.*?-->", "", line).strip().lstrip("-* ").strip()
             if not body:
                 continue

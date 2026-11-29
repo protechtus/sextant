@@ -30,6 +30,16 @@ def read_note_text(path: Path, encoding: str = "utf-8") -> str:
     return text
 
 
+def decode_note_bytes(raw: bytes, encoding: str = "utf-8") -> str:
+    """A note's BYTES as ``raw.decode(encoding, errors="replace")`` (line endings kept), but bytes that
+    start with a UTF-16 byte-order mark are decoded as UTF-16 (line endings kept too), the way
+    read_note_text reads the file (AG138): a reader that took ``read_bytes()`` and decoded it as UTF-8
+    turned a Notepad "Unicode" note into replacement characters, and a read-modify-write saved them."""
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return raw.decode("utf-16", errors="replace")
+    return raw.decode(encoding, errors="replace")
+
+
 def read_or_error(path: Path, encoding: str = "utf-8") -> Union[str, OSError]:
     """``read_note_text(path, encoding)``, or the OSError it raised."""
     try:

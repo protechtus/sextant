@@ -109,7 +109,8 @@ def test_scan_reader_matches_read_text(corpus):
             with pytest.raises(OSError):
                 read(p)
             continue
-        assert read(p) == p.read_text(encoding="utf-8", errors="replace"), p.name
+        from atlas_plus._readahead import read_note_text
+        assert read(p) == read_note_text(p, "utf-8-sig"), p.name   # the readers it serves (AG138)
 
 
 # --- the dashboard's topic panel takes each note's frontmatter from the search index (SEX-019) -------

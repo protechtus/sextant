@@ -16,6 +16,7 @@ Detection strategy:
 
 from __future__ import annotations
 
+from atlas_plus._readahead import read_note_text
 import fnmatch
 import os
 import re
@@ -90,7 +91,7 @@ def _tokenize(text: str) -> set[str]:
 def _parse_frontmatter_body(path: Path) -> tuple[dict, str]:
     """Return (frontmatter dict, body text)."""
     try:
-        raw = path.read_text(encoding="utf-8", errors="replace")
+        raw = read_note_text(path, "utf-8-sig")
     except OSError:
         return {}, ""
     if not raw.startswith("---"):
@@ -154,7 +155,7 @@ def _index_doc_files(
                 continue
             seen.add(f)
             try:
-                text = f.read_text(encoding="utf-8", errors="replace")
+                text = read_note_text(f, "utf-8-sig")
             except OSError:
                 continue
             tokens = _tokenize(text)

@@ -10,6 +10,7 @@ Tags are lowercase, hyphenated where multi-word, deduplicated and capped at 4.
 
 from __future__ import annotations
 
+from atlas_plus._readahead import read_note_text
 import os
 import re
 from pathlib import Path
@@ -114,7 +115,7 @@ def suggest_tags_for_file(
     import yaml as _yaml
 
     try:
-        raw = path.read_text(encoding="utf-8", errors="replace")
+        raw = read_note_text(path, "utf-8-sig")
     except OSError:
         return []
 

@@ -13,6 +13,7 @@ returned list or mapping (none does; they only read).
 
 from __future__ import annotations
 
+from atlas_plus._readahead import read_note_text
 import contextvars
 from contextlib import contextmanager
 from pathlib import Path
@@ -82,7 +83,7 @@ def read_text(path: Path) -> str:
     cannot be read (and raises it again, without a second attempt, for the rest of the pass)."""
     cur = _ACTIVE.get()
     if cur is None:
-        return path.read_text(encoding="utf-8", errors="replace")
+        return read_note_text(path, "utf-8-sig")
     key = str(path)
     text = cur.texts.get(key)
     if text is not None:
@@ -92,7 +93,7 @@ def read_text(path: Path) -> str:
         raise err
     cur.reads += 1
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        text = read_note_text(path, "utf-8-sig")
     except OSError as exc:
         cur.errors[key] = exc
         raise

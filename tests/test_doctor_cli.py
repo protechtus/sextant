@@ -2229,7 +2229,8 @@ class TestCheckMemoryCorpus:
             result = check_memory_corpus()
         assert result["exists"] is False
         assert result["md_files"] == 0
-        assert "atlas-init" in result["hint"]
+        from atlas_plus import _next_step
+        assert _next_step.script("init") in result["hint"]   # the name this install has (AG138)
 
     def test_empty_root_hints_at_init(self, tmp_path):
         from atlas_plus.doctor.cli import check_memory_corpus
@@ -2237,7 +2238,8 @@ class TestCheckMemoryCorpus:
             result = check_memory_corpus()
         assert result["exists"] is True
         assert result["md_files"] == 0
-        assert "atlas-init" in result["hint"]
+        from atlas_plus import _next_step
+        assert _next_step.script("init") in result["hint"]   # the name this install has (AG138)
 
     def test_corpus_without_identity_hints(self, tmp_path):
         from atlas_plus.doctor.cli import check_memory_corpus

@@ -5,6 +5,7 @@ Used by Layer 3 (cross-LLM) tests to produce structured comparison reports.
 
 from __future__ import annotations
 
+from atlas_plus._readahead import read_note_text
 from atlas_plus._fsutil import make_private_dir
 import json
 import re
@@ -57,7 +58,7 @@ def measure_persistence(
         files = []
         for f in memory_root.rglob("*.md"):
             try:
-                text = f.read_text(encoding="utf-8", errors="replace")
+                text = read_note_text(f, "utf-8-sig")
                 if fact.key_phrase.lower() in text.lower():
                     files.append(str(f.relative_to(memory_root)))
             except OSError:
@@ -69,7 +70,7 @@ def measure_persistence(
         if survived:
             try:
                 target = memory_root / files[0]
-                raw = target.read_text(encoding="utf-8", errors="replace")
+                raw = read_note_text(target, "utf-8-sig")
                 # Find the section after a ## date header
                 lines = raw.split("\n")
                 in_body = False

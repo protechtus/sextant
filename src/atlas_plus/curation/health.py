@@ -13,6 +13,7 @@ that need attention. Does not modify files -- callers decide what to do.
 
 from __future__ import annotations
 
+from atlas_plus._readahead import read_note_text
 from datetime import date
 from pathlib import Path
 from typing import Optional
@@ -40,7 +41,7 @@ def compute_file_health(path: Path, today: Optional[date] = None, read=None) -> 
     replaces ``path.read_text`` (doctor serves the notes it already read, AG112).
     """
     try:
-        raw = read(path) if read is not None else path.read_text(encoding="utf-8", errors="replace")
+        raw = read(path) if read is not None else read_note_text(path, "utf-8-sig")
     except OSError:
         return _zero_health()
     return health_from_text(raw, today)

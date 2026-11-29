@@ -8,6 +8,7 @@ Usage:
 
 from __future__ import annotations
 
+from atlas_plus._readahead import read_note_text
 from atlas_plus._fsutil import make_private_dir
 from atlas_plus._term import safe as _safe  # note paths shown with escapes (SEX-048)
 import json
@@ -796,7 +797,8 @@ def _scan_entry(md: Path, rel_path: Path, raw) -> "MemoryFile":
             text = raw.decode("utf-8-sig")
             bom = raw.startswith(b"\xef\xbb\xbf")
         except UnicodeDecodeError:
-            text = raw.decode("utf-8", errors="replace")
+            from atlas_plus._readahead import decode_note_bytes
+            text = decode_note_bytes(raw)
             not_utf8 = True
     return MemoryFile(
         rel=str(rel_path).replace("\\", "/"),
@@ -810,8 +812,8 @@ def _scan_entry(md: Path, rel_path: Path, raw) -> "MemoryFile":
 
 def scan_reader(scan: Optional[list["MemoryFile"]], root: Path):
     """A ``read(path) -> str`` for the curation walkers that serves notes from ``scan`` instead of
-    opening them again: the text is what ``path.read_text(encoding="utf-8", errors="replace")``
-    returns (byte order mark kept, line endings translated), an unreadable note raises OSError,
+    opening them again: the text is what ``read_note_text(path, "utf-8-sig")``
+    returns (byte order mark dropped, line endings translated), an unreadable note raises OSError,
     and a path the scan did not cover is read from disk. None when there is no scan."""
     if scan is None:
         return None
@@ -820,11 +822,11 @@ def scan_reader(scan: Optional[list["MemoryFile"]], root: Path):
     def read(path: Path) -> str:
         mf = by_path.get(path)
         if mf is None:
-            return path.read_text(encoding="utf-8", errors="replace")
+            return read_note_text(path, "utf-8-sig")
         if mf.text is None:
             raise OSError(f"unreadable: {mf.rel}")
         text = mf.text.replace("\r\n", "\n").replace("\r", "\n")
-        return "\ufeff" + text if mf.bom else text
+        return text   # what read_note_text(path, "utf-8-sig") returns: no byte-order mark (AG138)
 
     return read
 
@@ -973,12 +975,13 @@ def check_memory_corpus(scan: Optional[list["MemoryFile"]] = None) -> dict:
     except Exception:  # noqa: BLE001
         pass
     if not exists:
-        result["hint"] = "memory root does not exist -- run sextant-init (alias: atlas-init) to scaffold it"
+        result["hint"] = f"memory root does not exist -- run {_ns_script('init')} to scaffold it"
         result["no_corpus"] = True
     elif not files:
-        result["hint"] = "memory root is empty -- run atlas-init (alias: sextant-init), then fill identity/user.md"
+        result["hint"] = f"memory root is empty -- run {_ns_script('init')}, then fill identity/user.md"
     elif not identity_present:
-        result["hint"] = "no identity/ files yet -- sessions prime from identity/user.md; run atlas-init or create it"
+        result["hint"] = (f"no identity/ files yet -- sessions prime from identity/user.md; run "
+                          f"{_ns_script('init')} or create it")
     return result
 
 
@@ -1067,7 +1070,7 @@ def check_decisions(scan: Optional[list["MemoryFile"]] = None) -> dict:
         total = 0
         stale = 0
         stale_titles: list[str] = []
-        read = scan_reader(scan, MEMORY_ROOT) or (lambda p: p.read_text(encoding="utf-8", errors="replace"))
+        read = scan_reader(scan, MEMORY_ROOT) or (lambda p: read_note_text(p, "utf-8-sig"))
         scanned = {} if scan is None else {MEMORY_ROOT.joinpath(*mf.parts): mf for mf in scan
                                            if mf is not None and not mf.bad_name}
         for path in sorted(decisions_dir.glob("*.md")):
@@ -1366,7 +1369,7 @@ def record_trends_snapshot() -> dict:
                 continue
             total += 1
             try:
-                raw = md_file.read_text(encoding="utf-8", errors="replace")
+                raw = read_note_text(md_file, "utf-8-sig")
             except OSError:
                 continue
             if not raw.startswith("---"):
@@ -1520,7 +1523,7 @@ def check_research_quality() -> dict:
             continue
         total += 1
         try:
-            raw = md_file.read_text(encoding="utf-8", errors="replace")
+            raw = read_note_text(md_file, "utf-8-sig")
         except OSError:
             continue
         if not raw.startswith("---"):

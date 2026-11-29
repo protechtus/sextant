@@ -17,6 +17,7 @@ After a large import, rebuild the indexes:
 
 from __future__ import annotations
 
+from atlas_plus._readahead import read_note_text
 import os
 
 import argparse
@@ -96,7 +97,7 @@ def _import_copies(dest: Path, src: Path, listing: dict[Path, list[str]],
     for name in sorted(n for n in names if pat.match(n)):
         cand = parent / name
         try:
-            head = cand.read_text(encoding="utf-8-sig", errors="replace")[:4096]
+            head = read_note_text(cand, "utf-8-sig")[:4096]
         except OSError:
             continue
         m = _ORIGINAL_PATH_RE.search(head)
@@ -138,7 +139,7 @@ def _chat_fingerprints(dest_root: Path) -> dict[tuple[str, str], str]:
             if _is_link(p):
                 continue
             try:
-                text = p.read_text(encoding="utf-8-sig", errors="replace")
+                text = read_note_text(p, "utf-8-sig")
             except OSError:
                 continue
             fp = _chat_fingerprint(text)
@@ -179,7 +180,7 @@ def _strip_title(body: str) -> str:
 def _grew(prior_path: Path, new_text: str) -> bool:
     """True when the newly rendered conversation holds more body than the stored note."""
     try:
-        old = prior_path.read_text(encoding="utf-8-sig", errors="replace")
+        old = read_note_text(prior_path, "utf-8-sig")
     except OSError:
         return False
     if "[truncated by sextant import" in old:
@@ -211,7 +212,7 @@ def _chat_already_imported(dest: Path, text_out: str, listing: dict[Path, list[s
         if not pat.match(name):
             continue
         try:
-            have = (parent / name).read_text(encoding="utf-8-sig", errors="replace")
+            have = read_note_text(parent / name, "utf-8-sig")
         except OSError:
             continue
         if _fm_body(have).strip() == want:
@@ -512,7 +513,7 @@ def _existing_bodies(dest_root: Path) -> dict[str, tuple[str, str | None]]:
                 continue
             p = Path(dirpath) / name
             try:
-                text = p.read_text(encoding="utf-8-sig", errors="replace")
+                text = read_note_text(p, "utf-8-sig")
             except OSError:
                 continue
             body = _fm_body(text).strip()
@@ -537,7 +538,7 @@ def _claim_note(path: Path) -> bool:
     """Stamp `import_vault` with the current vault on a note that lacks it or carries another id.
     Frontmatter only; the body is untouched. False when the note has no frontmatter mapping."""
     try:
-        text = path.read_text(encoding="utf-8-sig", errors="replace")
+        text = read_note_text(path, "utf-8-sig")
     except OSError:
         return False
     m = re.match(r"---\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|$)", text, re.S)
@@ -594,7 +595,7 @@ def _corpus_index(dest_root: Path, root: Path) -> list[dict]:
             if _is_link(p):
                 continue
             try:
-                text = p.read_text(encoding="utf-8-sig", errors="replace")
+                text = read_note_text(p, "utf-8-sig")
             except OSError:
                 continue
             body = _fm_body(text).replace("\r\n", "\n").strip()

@@ -3043,68 +3043,24 @@ PENDING_G26: list[tuple[str, str, str]] = [
     ('src/atlas_plus/brain/research.py', 'inject_cross_refs', 'ref_file'),
     ('src/atlas_plus/brain/scheduler.py', '_research_quality_daily', 'md_file'),
     ('src/atlas_plus/brain/system_prompt.py', '_read_stripped', 'path'),
-    ('src/atlas_plus/curation/_corpus_pass.py', 'read_text', 'path'),
     ('src/atlas_plus/curation/cli.py', 'cmd_age_stats', 'md_file'),
     ('src/atlas_plus/curation/cli.py', 'cmd_convergence', 'path'),
     ('src/atlas_plus/curation/cli.py', 'cmd_decisions', 'path'),
     ('src/atlas_plus/curation/cli.py', 'cmd_research_index', 'md_file'),
-    ('src/atlas_plus/curation/contradictions.py', 'find_contradictions', 'f'),
-    ('src/atlas_plus/curation/decay.py', '_parse_frontmatter', 'path'),
     ('src/atlas_plus/curation/dream_mode.py', '_parse_frontmatter_title', 'path'),
     ('src/atlas_plus/curation/dream_mode.py', '_previous_corpus_hash', 'newest'),
     ('src/atlas_plus/curation/dream_mode.py', '_read_stripped', 'path'),
-    ('src/atlas_plus/curation/health.py', 'compute_file_health', 'path'),
-    ('src/atlas_plus/curation/link_check.py', 'check_report_links', 'report_path'),
-    ('src/atlas_plus/curation/rederive.py', '_index_doc_files', 'f'),
-    ('src/atlas_plus/curation/rederive.py', '_parse_frontmatter_body', 'path'),
-    ('src/atlas_plus/curation/ref_graph.py', 'build_reference_graph', 'md_file'),
-    ('src/atlas_plus/curation/reverify.py', 'load_content', 'MEMORY_ROOT / c.path'),
-    ('src/atlas_plus/curation/reverify.py', 'reset_clock', 'path'),
-    ('src/atlas_plus/curation/suggest_facts.py', '_fact_already_there', 'target'),
-    ('src/atlas_plus/curation/suggest_facts.py', '_load_memory_corpus', 'f'),
-    ('src/atlas_plus/curation/tag_suggest.py', 'suggest_tags_for_file', 'path'),
-    ('src/atlas_plus/curation/weekly_report.py', '_generate_report', 'md_file'),
-    ('src/atlas_plus/curation/weekly_report.py', '_scan_decisions', 'path'),
-    ('src/atlas_plus/curation/weekly_synthesis.py', '_latest_session_text', 'latest'),
-    ('src/atlas_plus/curation/weekly_synthesis.py', 'run_weekly_synthesis', 'draft_path'),
-    ('src/atlas_plus/doctor/cli.py', 'check_decisions', 'p'),
-    ('src/atlas_plus/doctor/cli.py', 'check_research_quality', 'md_file'),
-    ('src/atlas_plus/doctor/cli.py', 'read', 'path'),
-    ('src/atlas_plus/doctor/cli.py', 'record_trends_snapshot', 'md_file'),
     ('src/atlas_plus/hooks/session_start.py', '_brain_notes', 'reports[-1]'),
     ('src/atlas_plus/hooks/session_start.py', '_house_rules', "atlas_paths.memory_root() / 'identity' / 'house-rules.md'"),
     ('src/atlas_plus/hooks/session_start.py', '_read_file', 'path'),
     ('src/atlas_plus/hooks/session_start.py', 'main', 'history_file'),
-    ('src/atlas_plus/import_cmd.py', '_chat_already_imported', 'parent / name'),
-    ('src/atlas_plus/import_cmd.py', '_chat_fingerprints', 'p'),
-    ('src/atlas_plus/import_cmd.py', '_claim_note', 'path'),
-    ('src/atlas_plus/import_cmd.py', '_corpus_index', 'p'),
-    ('src/atlas_plus/import_cmd.py', '_existing_bodies', 'p'),
-    ('src/atlas_plus/import_cmd.py', '_grew', 'prior_path'),
-    ('src/atlas_plus/import_cmd.py', '_import_copies', 'cand'),
-    ('src/atlas_plus/inbox/store.py', '_parse_item', 'path'),
     ('src/atlas_plus/memory_agent.py', '_recent_projects_from_history', 'history'),
     ('src/atlas_plus/memory_agent.py', 'scan_decisions_to_revisit', 'f'),
     ('src/atlas_plus/memory_agent.py', 'scan_stale_projects', 'proj_file'),
-    ('src/atlas_plus/session_narrative.py', '_parse_dated_sessions', 'f'),
     ('src/atlas_plus/session_patterns.py', '_parse_session_history', 'history_file'),
-    ('src/atlas_plus/summarizer/renderer.py', '_write_locked', 'UPDATES_TXT'),
-    ('src/atlas_plus/summarizer/renderer.py', 'find_session_entry', 'f'),
-    ('src/atlas_plus/summarizer/renderer.py', 'partial_count', 'f'),
-    ('src/atlas_plus/summarizer/renderer.py', 'write_outputs', 'UPDATES_TXT'),
-    ('src/atlas_plus/summarizer/renderer.py', 'write_outputs', '_path'),
-    ('src/atlas_plus/summarizer/renderer.py', 'write_outputs', 'session_file'),
     ('src/atlas_plus/telegram/commands.py', '_do_check', 'path'),
     ('src/atlas_plus/telegram/commands.py', 'cmd_research_index', 'md_file'),
     ('src/atlas_plus/telegram/commands.py', 'cmd_research_quality', 'md_file'),
-    ('src/atlas_plus/telegram/job_poller.py', '_write_result', 'ticket_file'),
-    ('src/atlas_plus/temporal_graph/sources.py', '_parse_session_log', 'path'),
-    ('src/atlas_plus/temporal_graph/sources.py', 'ingest', 'path'),
-    ('src/atlas_plus/testing/persistence_metrics.py', 'measure_persistence', 'f'),
-    ('src/atlas_plus/testing/persistence_metrics.py', 'measure_persistence', 'target'),
-    ('src/atlas_plus/testing/session_simulator.py', 'find_fact_in_memory', 'f'),
-    ('src/atlas_plus/testing/session_simulator.py', 'memory_contains_phrase', 'f'),
-    ('src/atlas_plus/tickets/store.py', '_parse_ticket', 'path'),
 ]
 
 
@@ -3227,3 +3183,150 @@ def test_g26_self_test_the_scan_sees_this_tree():
     assert "src/atlas_plus/web/app.py" in seen and _G26_HELPER not in seen
     # the dashboard's viewer moved to the helper (AG134): it is no hit any more
     assert not [k for k in hits if k[0] == "src/atlas_plus/web/app.py" and k[1] == "memory_file_read"]
+
+
+# ----------------------------------------------------------------------------------------------
+# LES-G27  a note's BYTES are decoded through _readahead.decode_note_bytes (AG138, SEX-053, LES-100)
+#   G26 finds `read_text(..., errors="replace")` and text-mode `open(..., errors="replace")`; it does not
+#   see a reader that takes `read_bytes()` (or `fh.read()` in binary mode) and calls
+#   `.decode("utf-8", errors="replace")` itself. tickets/store.py did that for the frontmatter rewrite
+#   of a ticket and the doctor's one-pass scan did it for every note: a UTF-16 note (Notepad's
+#   "Unicode") became replacement characters, and the ticket rewrite would have saved them. This
+#   guardrail finds, by AST over the shipped `src/atlas_plus` of THIS tree, every `.decode(...)` whose
+#   errors are "replace" (keyword or second positional); each hit, keyed (file, function, receiver),
+#   must be on ALLOW_G27 (bytes that are never a corpus note: a child's output, an HTTP body, a
+#   transcript, an export, stdin; one sentence of reason) or on PENDING_G27 (a note reader in a file
+#   this sweep could not edit; the list only shrinks). `_readahead.py` is the helper and is not
+#   scanned. The same file set and the same staleness rule as G26.
+# ----------------------------------------------------------------------------------------------
+
+ALLOW_G27: dict[tuple[str, str, str], str] = {
+    ('src/atlas_plus/_proc.py', 'stdout_text', 'self.stdout'):
+        "a child program's output, never a note",
+    ('src/atlas_plus/_proc.py', 'stderr_text', 'self.stderr_tail'):
+        "a child program's error output, never a note",
+    ('src/atlas_plus/activity.py', 'tail', 'f.read()'):
+        'the activity log the product writes, never a note',
+    ('src/atlas_plus/cli.py', 'cmd_remember', 'raw_in'):
+        'a fact piped on stdin, never a note file',
+    ('src/atlas_plus/curation/weekly_report.py', '_generate_report', "report.encode('utf-8', 'surrogateescape')"):
+        'the report text the pass just built, re-encoded to drop lone surrogates, never a read',
+    ('src/atlas_plus/doctor/cli.py', 'check_stop_hook', 'resp.read(200000)'):
+        'an HTTP response body, never a note',
+    ('src/atlas_plus/hooks/scope.py', 'read_payload', 'raw'):
+        "a client hook's JSON payload on stdin, never a note",
+    ('src/atlas_plus/import_cmd.py', '_read_note', 'raw'):
+        'the cp1252 fallback after the UTF-16 and UTF-8 decodes of a vault file were tried first',
+    ('src/atlas_plus/import_cmd.py', '_load_zip_member', 'zf.read(name)'):
+        'a chat export (JSON) inside a zip that import reads as input, never a note',
+    ('src/atlas_plus/import_cmd.py', '_detect_source', 'fh.read(65536)'):
+        'the head of an import input sniffed for its kind, never a note',
+    ('src/atlas_plus/project_state/compose.py', '_run_ps', '_out.read()'):
+        "a child program's output, never a note",
+    ('src/atlas_plus/roundtrip.py', '_decode_log', 'data'):
+        "a server log the round-trip check captured, never a note",
+    ('src/atlas_plus/roundtrip.py', 'rpc', 'resp.read()'):
+        'an HTTP response body, never a note',
+    ('src/atlas_plus/roundtrip.py', 'rpc', 'exc.read()'):
+        'an HTTP error body, never a note',
+    ('src/atlas_plus/summarizer/hook_entry.py', '_summarizer_unavailable_reason', 'body'):
+        'an HTTP response body, never a note',
+    ('src/atlas_plus/summarizer/loader.py', 'count_session_turns', 'data[:cut]'):
+        'a client transcript (JSONL), never a note',
+    ('src/atlas_plus/summarizer/loader.py', 'count_session_turns', 'data[cut:]'):
+        'a client transcript (JSONL), never a note',
+    ('src/atlas_plus/summarizer/loader.py', '_load_claude_code', 'path.read_bytes()'):
+        'a client transcript (JSONL), never a note',
+    ('src/atlas_plus/summarizer/loader.py', '_load_atlas', 'ndjson.read_bytes()'):
+        'a session transcript (NDJSON) the product writes, never a note',
+    ('src/atlas_plus/temporal_graph/sources.py', '_decode', 'b'):
+        'a client transcript (JSONL) read for tool patterns, never a note',
+    ('src/atlas_plus/testing/session_simulator.py', 'capture_session_start_output', 'buf.getvalue()'):
+        "the hook's captured output in a test helper, never a note",
+    ('src/atlas_plus/transcripts/sources/claude_code.py', '_process_file', 'raw'):
+        'a client transcript (JSONL), never a note',
+    ('src/atlas_plus/transcripts/sources/drop.py', '_read_text_any', 'raw'):
+        'a dropped transcript, decoded by its own UTF-16 and UTF-8 byte-order-mark rule',
+    ('src/atlas_plus/transcripts/sources/ollama_native.py', 'stream', 'line'):
+        "a model server's streamed reply, never a note",
+    ('src/atlas_plus/transcripts/sources/openai_proxy.py', 'stream', 'raw_line'):
+        "a model server's streamed reply, never a note",
+}
+
+PENDING_G27: list[tuple[str, str, str]] = [
+    # locked in sweep 41 (other sessions hold uncommitted work in these files)
+    ('src/atlas_plus/brain/executors.py', '_as_text', 'value'),
+    ('src/atlas_plus/web/app.py', '_same_bytes_as_disk', 'current'),
+    ('src/atlas_plus/web/app.py', 'memory_file_write', 'current'),
+]
+
+_G27_HELPER = _G26_HELPER
+
+
+def _g27_hits(text: str) -> list:
+    """(line, function, receiver) of every `.decode(...)` with errors "replace" in one module's source."""
+    try:
+        tree = _g26_ast.parse(text)
+    except SyntaxError:
+        return []
+    out = []
+
+    def visit(node, fn):
+        for child in _g26_ast.iter_child_nodes(node):
+            name = fn
+            if isinstance(child, (_g26_ast.FunctionDef, _g26_ast.AsyncFunctionDef)):
+                name = child.name
+            if isinstance(child, _g26_ast.Call) and getattr(child.func, "attr", None) == "decode":
+                kw = {k.arg: k.value for k in child.keywords if k.arg}
+                e = kw.get("errors") or (child.args[1] if len(child.args) > 1 else None)
+                if isinstance(e, _g26_ast.Constant) and e.value == "replace":
+                    out.append((child.lineno, fn, _g26_ast.unparse(child.func.value)))
+            visit(child, name)
+
+    visit(tree, "<module>")
+    return sorted(out)
+
+
+def _g27_scan():
+    excl = _g26_excluded()
+    seen, hits = set(), {}
+    for p in sorted((_G26_REPO / "src" / "atlas_plus").rglob("*.py")):
+        rel = p.relative_to(_G26_REPO).as_posix()
+        if rel == _G27_HELPER or not _g26_shipped(rel, excl):
+            continue
+        seen.add(rel)
+        for lineno, fn, recv in _g27_hits(p.read_text(encoding="utf-8")):
+            hits.setdefault((rel, fn, recv), []).append(lineno)
+    return hits, seen
+
+
+def test_g27_note_bytes_are_decoded_through_decode_note_bytes():
+    for key, why in ALLOW_G27.items():
+        assert why.strip() and ". " not in why.strip(), f"ALLOW_G27 {key} needs ONE sentence of reason"
+    assert not set(ALLOW_G27) & set(PENDING_G27), "a row is in both lists"
+    hits, seen = _g27_scan()
+    known = set(ALLOW_G27) | set(PENDING_G27)
+    offenders = [f"{rel}:{lines[0]} in {fn}(): decodes {recv} with errors='replace'"
+                 for (rel, fn, recv), lines in sorted(hits.items()) if (rel, fn, recv) not in known]
+    stale = [f"{k}" for k in sorted(known) if k[0] in seen and k not in hits]
+    assert not offenders, (
+        "LES-G27: a note's bytes decoded without atlas_plus._readahead.decode_note_bytes (a UTF-16 note "
+        "decodes as replacement characters). Decode it with decode_note_bytes(raw, 'utf-8-sig'), or, for "
+        "bytes that are never a note, add a row to ALLOW_G27 with one sentence of reason:\n  "
+        + "\n  ".join(offenders))
+    assert not stale, "LES-G27: rows whose decode is gone (delete them; PENDING_G27 only shrinks):\n  " + "\n  ".join(stale)
+
+
+def test_g27_self_test_flags_planted_offenders():
+    planted = (
+        "def show(p):\n"
+        "    return p.read_bytes().decode('utf-8', errors='replace')\n"     # 2 offender
+        "def show2(raw):\n"
+        "    return raw.decode('utf-8', 'replace')\n"                       # 4 offender (positional)
+        "def fine(raw):\n"
+        "    return raw.decode('utf-8')\n"                                  # 6 strict: fine
+        "def fine2(raw):\n"
+        "    return raw.decode('utf-8', errors='strict')\n"                 # 8 fine
+    )
+    assert _g27_hits(planted) == [(2, "show", "p.read_bytes()"), (4, "show2", "raw")]
+    assert _g27_hits("def f(:\n") == []

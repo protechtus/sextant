@@ -187,6 +187,16 @@ def _atomic_write_text(target: Path, content: str) -> None:
     raise last_err  # type: ignore[misc]
 
 
+def _read_note_strict(target: Path) -> str:
+    """A note's text for a read-modify-write: UTF-8 (strict), or UTF-16 when the file starts with a
+    UTF-16 byte-order mark (Notepad's "Unicode", decoded as the index decodes it; AG137). Raises
+    FileNotFoundError / OSError like ``read_text`` and UnicodeDecodeError on bytes that are neither."""
+    raw = target.read_bytes()
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return raw.decode("utf-16").replace("\r\n", "\n").replace("\r", "\n")
+    return raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+
+
 def locked_atomic_rewrite(target: Path, fn: "Callable[[str], str]") -> None:
     """Read-modify-write ``target`` under the cross-process write lock.
 
@@ -198,7 +208,7 @@ def locked_atomic_rewrite(target: Path, fn: "Callable[[str], str]") -> None:
     """
     with _write_lock(target):
         try:
-            current = target.read_text(encoding="utf-8")
+            current = _read_note_strict(target)
         except FileNotFoundError:
             current = ""
         except UnicodeDecodeError as exc:
@@ -1030,7 +1040,7 @@ def append_fact(
 
         # Existing file: update provenance fields + append under dated header
         try:
-            raw = target.read_text(encoding="utf-8")
+            raw = _read_note_strict(target)
         except UnicodeDecodeError as exc:
             # The old message was the codec's own line with no file name (AG17, sweep 11).
             raise ValueError(f"{target} is not UTF-8 (byte {exc.start}): re-save the note as UTF-8 and "

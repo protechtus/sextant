@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from atlas_plus._readahead import read_note_text
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -101,7 +102,7 @@ def find_contradictions(
     snippets: dict[Path, str] = {}
     for f in files:
         try:
-            text = f.read_text(encoding="utf-8", errors="replace")
+            text = read_note_text(f, "utf-8-sig")
             tokens[f] = _tokenize(text)
             snippets[f] = _snippet(f, max_chars=SNIPPET_CHARS)
         except OSError:

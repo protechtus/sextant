@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import yaml
+from atlas_plus._readahead import decode_note_bytes
 from atlas_plus._yaml import load_mapping_or_none as _load_mapping_or_none
 
 from ..config import MAX_READ_BYTES, MEMORY_ROOT, safe_resolve_within
@@ -38,11 +39,11 @@ def memory_read(path: str) -> dict:
     # utf-8-sig: a file saved by Windows PowerShell 5.1 carries a BOM that would otherwise
     # show up as a stray character and hide the frontmatter (persona pass 2026-11-10).
     head = raw_bytes[:MAX_READ_BYTES]
+    # One decoder for a note's bytes (guardrail G27): Notepad's "Unicode" (UTF-16 with a BOM) is decoded
+    # as the index decodes it (AG137), anything else as UTF-8.
+    raw = decode_note_bytes(head, "utf-8-sig")
     if head[:2] in (b"\xff\xfe", b"\xfe\xff"):
-        # Notepad's "Unicode" (UTF-16 with a BOM), decoded as the index decodes it (AG137).
-        raw = head.decode("utf-16", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
-    else:
-        raw = head.decode("utf-8-sig", errors="replace")
+        raw = raw.replace("\r\n", "\n").replace("\r", "\n")
 
     frontmatter: dict = {}
     body = raw

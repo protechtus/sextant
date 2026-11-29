@@ -16,6 +16,7 @@ The memory_agent weekly scan calls run_narrative() and includes it in the push s
 
 from __future__ import annotations
 
+from atlas_plus._readahead import read_note_text
 import os
 import re
 from dataclasses import dataclass, field
@@ -81,7 +82,7 @@ def _parse_dated_sessions(since_days: int = 14) -> list[SessionEntry]:
         if d < cutoff:
             continue
         try:
-            body = f.read_text(encoding="utf-8", errors="replace")
+            body = read_note_text(f, "utf-8-sig")
         except OSError:
             continue
         # Extract title from first H1/H2 line

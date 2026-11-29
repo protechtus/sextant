@@ -104,6 +104,20 @@ public tree.
 
 ### Fixed
 
+- The session-end hook no longer destroys an `updates.txt` that Windows Notepad saved as "Unicode"
+  (UTF-16 with a byte-order mark) (AG138, sweep 41). It read the file with replacement characters and
+  wrote that back with the new entry above the header. It reads the file as text now and writes UTF-8.
+- Tickets, inbox items, intake drops, doctor's note scan, the corpus side of `import`, the session
+  narrative and the curation passes (tag suggestions, health, decay, reverify, rederive, the reference
+  graph, the link check, contradictions, suggested facts, the weekly report and synthesis) read a UTF-16
+  note and a note that starts with a UTF-8 byte-order mark as text (AG138). Before: a ticket saved as
+  UTF-16 was "not found" and one with a UTF-8 mark had "no frontmatter block"; a dropped file saved as
+  UTF-16 lost its `project:` line and stayed unsorted; `reverify` skipped such a note silently.
+- `memory_remember` adds a fact to a UTF-16 note; it refused the note as "not UTF-8" and told the user to
+  re-save a note that search reads fine (SEX-053). A note that is neither UTF-8 nor marked UTF-16 is still
+  refused and left untouched.
+- `sextant doctor`'s hints for a corpus without identity files name the `init` command this install has;
+  two of them said `atlas-init` (AG138).
 - `memory_confirm` and the contradiction, stale-confirmation and rejection marks no longer destroy a note
   that Windows Notepad saved as "Unicode" (UTF-16 with a byte-order mark) (AG137, sweep 41). Each read the
   note with replacement characters and wrote that back: the mark and every non-ASCII letter were lost, and

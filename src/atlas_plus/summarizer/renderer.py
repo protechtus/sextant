@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from atlas_plus._readahead import read_note_text
 import os
 import shutil
 from datetime import date, datetime, timezone
@@ -76,7 +77,7 @@ def find_session_entry(sessions_dir: Path, safe_id: str, days: int = 3):
     pat = _re.compile(_MARKER_RE_TMPL.format(sid=_re.escape(safe_id)))
     for f in reversed(dated):
         try:
-            m = pat.search(f.read_text(encoding="utf-8", errors="replace"))
+            m = pat.search(read_note_text(f, "utf-8-sig"))
         except OSError:
             continue
         if m:
@@ -246,7 +247,7 @@ def partial_count(sessions_dir: Path, safe_id: str, days: int = 3) -> int:
     pat = _re.compile(_MARKER_RE_TMPL.format(sid=_re.escape(safe_id)))
     for f in reversed(dated):
         try:
-            m = pat.search(f.read_text(encoding="utf-8", errors="replace"))
+            m = pat.search(read_note_text(f, "utf-8-sig"))
         except OSError:
             continue
         if m:
@@ -448,7 +449,7 @@ def write_outputs(
     result: dict[str, str] = {}
     if session_marker and session_file.exists():
         try:
-            if session_marker in session_file.read_text(encoding="utf-8", errors="replace"):
+            if session_marker in read_note_text(session_file, "utf-8-sig"):
                 return {"skipped": f"already written for this session in {session_file.name}"}
         except OSError:
             pass
@@ -460,8 +461,8 @@ def write_outputs(
 
     with _write_lock():  # a lock timeout raises here: nothing was read or written, nothing to roll back (MN55: the old rollback
         # read the day log BEFORE the lock and wrote that stale copy back after a timeout, erasing the live writer's entry)
-        _prev = session_file.read_text(encoding="utf-8", errors="replace") if session_file.exists() else None
-        _prev_upd = UPDATES_TXT.read_text(encoding="utf-8", errors="replace") if UPDATES_TXT.exists() else None
+        _prev = read_note_text(session_file, "utf-8-sig") if session_file.exists() else None
+        _prev_upd = read_note_text(UPDATES_TXT, "utf-8-sig") if UPDATES_TXT.exists() else None
         try:
             return _write_locked(session_file, session_log_text, updates_text, replace_session, result)
         except Exception:
@@ -470,7 +471,7 @@ def write_outputs(
                 try:
                     if _was is None:
                         _path.unlink(missing_ok=True)
-                    elif _path.read_text(encoding="utf-8", errors="replace") != _was:
+                    elif read_note_text(_path, "utf-8-sig") != _was:
                         _atomic_write(_path, _was)
                 except Exception:  # noqa: BLE001
                     pass
@@ -506,7 +507,7 @@ def _write_locked(session_file, session_log_text, updates_text, replace_session,
 
     # prepend to updates.txt
     if UPDATES_TXT.exists():
-        header_end = UPDATES_TXT.read_text(encoding="utf-8", errors="replace")
+        header_end = read_note_text(UPDATES_TXT, "utf-8-sig")
         if replace_session:
             header_end = remove_updates_entry(header_end, replace_session)  # the updates entry is refreshed too (AG43: six stale entries after one day)
         # find end of header block (first blank line after the header)

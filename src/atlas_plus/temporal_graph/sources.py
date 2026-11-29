@@ -14,6 +14,7 @@ Incremental builds: each adapter checks a Manifest and skips files with unchange
 
 from __future__ import annotations
 
+from atlas_plus._readahead import read_note_text
 import hashlib
 import json
 import os
@@ -335,7 +336,7 @@ class MemoryMarkdownSource:
             emitted: set[str] = set()  # fact ids this pass produced for the file
 
             try:
-                text = path.read_text(encoding="utf-8", errors="replace")
+                text = read_note_text(path, "utf-8-sig")
             except OSError:
                 continue
 
@@ -539,7 +540,7 @@ _SESSION_ACTIVE_RE = re.compile(
 
 
 def _parse_session_log(path: Path) -> dict:
-    text = path.read_text(encoding="utf-8", errors="replace")
+    text = read_note_text(path, "utf-8-sig")
     date_stem = path.stem  # YYYY-MM-DD
     fm, body = _parse_frontmatter(text)
     title = _ascii_safe(str(fm.get("title", date_stem)))

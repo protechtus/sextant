@@ -7,6 +7,7 @@ a single flat queue (status lives in frontmatter), not project-scoped like ticke
 
 from __future__ import annotations
 
+from atlas_plus._readahead import read_note_text
 import os
 import re
 from dataclasses import dataclass, field
@@ -101,7 +102,7 @@ class InboxItem:
 
 def _parse_item(path: Path) -> Optional[InboxItem]:
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        text = read_note_text(path, "utf-8-sig")
         if not text.startswith("---"):
             return None
         end = text.find("---", 3)

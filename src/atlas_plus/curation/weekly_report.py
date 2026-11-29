@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from atlas_plus._readahead import read_note_text
 from datetime import date
 from pathlib import Path
 from typing import Optional
@@ -81,7 +82,7 @@ def _scan_decisions(root: Path, stale_days: int = _DECISIONS_STALE_DAYS) -> list
         if path.name.startswith("_"):
             continue
         try:
-            text = path.read_text(encoding="utf-8", errors="replace")
+            text = read_note_text(path, "utf-8-sig")
         except OSError:
             continue
         if not text.startswith("---"):
@@ -441,7 +442,7 @@ def _generate_report(
                 continue
             rq_total += 1
             try:
-                raw2 = md_file.read_text(encoding="utf-8", errors="replace")
+                raw2 = read_note_text(md_file, "utf-8-sig")
             except OSError:
                 continue
             if not raw2.startswith("---"):

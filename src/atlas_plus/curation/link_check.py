@@ -10,6 +10,7 @@ populated references: lists. Can optionally remove dead URLs from frontmatter.
 
 from __future__ import annotations
 
+from atlas_plus._readahead import read_note_text
 import re
 from pathlib import Path
 from typing import Optional
@@ -103,7 +104,7 @@ def check_report_links(report_path: Path, workers: int = _MAX_WORKERS) -> list[d
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
     try:
-        raw = report_path.read_text(encoding="utf-8", errors="replace")
+        raw = read_note_text(report_path, "utf-8-sig")
     except OSError:
         return []
 
