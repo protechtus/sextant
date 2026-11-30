@@ -230,6 +230,12 @@ Intake never deletes: imported originals move to `<ATLAS_INTAKE_DIR>/_imported/<
 | --- | --- | --- |
 | `ATLAS_TELEGRAM_BOT_TOKEN` | -- | Bot token from @BotFather (the bare `TELEGRAM_BOT_TOKEN` is not read). |
 | `ATLAS_TELEGRAM_ALLOWED_USERS` | -- | Comma-separated user IDs allowed to command the bot (empty = nobody). |
+| `ATLAS_TELEGRAM_CHAT_ID` | -- | The chat agents and jobs send to (`sextant telegram send`, `sextant ask`). No fallback to the allowlist: a guessed destination could be the wrong chat. For a private chat it is your user ID. |
+| `ATLAS_TELEGRAM_RATE_MAX` / `ATLAS_TELEGRAM_RATE_WINDOW_S` | `20` / `600` | The flood limit: messages per sender per window, in seconds. Questions and alerts have their own allowance of the same size. `0` turns the limit off. |
+| `ATLAS_TELEGRAM_DEDUPE_S` | `300` | The same text from the same sender within this many seconds is sent once. `0` turns the check off. |
+| `ATLAS_TELEGRAM_ROUTING_DB` | `<state dir>/telegram/routing.sqlite` | The two-way store (an absolute path): which message came from which sender, open questions, the log of routed messages, mutes. The bot and every sender must resolve the same file. |
+| `ATLAS_TELEGRAM_API_BASE` | `https://api.telegram.org` | Another Bot API server for outbound messages (a self-hosted one, or a test double). |
+| `ATLAS_SESSION_BOARD` | -- | A Markdown file with one `## <session name>` block per session, shown by the bot's `/agents` (optional; `sextant telegram set board <path>` does the same). |
 | `ATLAS_JOB_POLL_INTERVAL` / `ATLAS_JOB_TIMEOUT` | code defaults | Telegram job-poller cadence and per-job timeout. |
 | `ATLAS_NTFY_URL` / `ATLAS_NTFY_BASE` / `ATLAS_NTFY_TOPIC` / `ATLAS_NTFY_TOKEN` | -- | ntfy push notifications (server, topic, auth). |
 | `ATLAS_NTFY_CMD_TOPIC` / `ATLAS_NTFY_CMD_SECRET` | -- | Inbound phone-to-Brain command channel. |

@@ -12,13 +12,13 @@
 
 > Every LLM session should start with the context of every previous session -- without manual priming.
 
-Sextant is a self-hosted AI memory and orchestration platform.
-MCP -- the Model Context Protocol -- is the plug-in standard AI clients like Claude Code,
-Claude Desktop, and Cursor use to reach external tools; Sextant speaks it natively.
-It captures session transcripts, curates a structured markdown knowledge corpus, and
-coordinates a local multi-agent task queue -- all on your own machine, no cloud
-dependencies required. It is for people who already work in a terminal or desktop MCP client
-and are comfortable running a few commands.
+Sextant gives your AI assistant a memory that lasts from one session to the next, kept on your own machine.
+It keeps what your sessions learn as plain Markdown notes on your disk, lets every later session search
+them, and hands a new session your key context when it starts. It can also run background jobs on a local
+model, such as a nightly pass that tidies the notes; that part is optional.
+Your assistant reaches it through MCP (the Model Context Protocol, the plug-in standard that clients like
+Claude Code, Claude Desktop and Cursor use to reach outside tools). No cloud service is required.
+It is for people who already work in a terminal or desktop MCP client and are comfortable running a few commands.
 
 ```text
 mkdir sextant-install           # any name: a folder for the install (the next lines put .venv inside it)
@@ -69,10 +69,10 @@ machines; if that has never bothered you, the built-in is the right call.
 **Quick facts:**
 
 *This page describes the `main` branch. The 0.1.1 release that `pip install sextant-ai` installs today is a little behind it: the
-claims board and its five tools come with the next release, and so do 20 of the `sextant-*` command names in
+claims board and its five tools and the Telegram question tool come with the next release, and so do 20 of the `sextant-*` command names in
 the table further down (0.1.1 has every one of those commands except the claims board under its `atlas-*` name).*
 
-- 35 MCP tools -- memory read/write, hybrid search (keyword full-text search out of the box; fused with local semantic embeddings once a local embedding model is running and the index is built), temporal knowledge graph, tickets, project state, a claims board for sessions working side by side
+- 36 MCP tools -- memory read/write, hybrid search (keyword full-text search out of the box; fused with local semantic embeddings once a local embedding model is running and the index is built), temporal knowledge graph, tickets, project state, a claims board for sessions working side by side
 - Local Brain -- a background task agent running on Ollama (a free local-model runtime; any OpenAI-compatible server works too) with a durable task queue, worker leases, and retries
 - Telegram bot for full mobile control; scheduled nightly memory-hygiene jobs
 - Session hooks for Claude Code, two of them:
@@ -424,7 +424,7 @@ with every device syncing against it via [docs/HOWTO-sync.md](https://github.com
          v                v                  v
 +-----------------+ +----------------+ +------------------+
 |  Memory server  | |  Brain         | |  Telegram bot    |
-|  35 tools       | |  task queue +  | |  mobile control  |
+|  36 tools       | |  task queue +  | |  mobile control  |
 |  FTS5 search    | |  local models  | |                  |
 +--------+--------+ +-------+--------+ +--------+---------+
          |                  |                   |

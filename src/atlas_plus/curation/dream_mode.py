@@ -61,6 +61,42 @@ def _ascii_safe(text: str) -> str:
     return "".join(c if ord(c) < 128 and c >= " " else " " for c in text).strip()
 
 
+def _ascii_text(text: str) -> str:
+    """``_ascii_safe`` for a text of several lines: the line breaks stay.
+
+    The reflection went through ``_ascii_safe``, which turns every control character into a space,
+    the newline included: each dream was written as one paragraph, and its QUESTIONS section could
+    not be read as separate questions (found 2026-11-29, ATL-077).
+    """
+    lines = [_ascii_safe(line).rstrip() for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
+    out: list[str] = []
+    for line in lines:
+        if not line and out and not out[-1]:
+            continue  # one blank line between blocks is enough
+        out.append(line)
+    return "\n".join(out).strip()
+
+
+def _inside(path: Path, real_root: str, _seen: dict) -> bool:
+    """True when ``path``'s folder really lies under ``real_root`` (a resolved folder).
+
+    A link or junction inside a scope folder leads somewhere else: on the owner's machine
+    ``reference/research`` is a junction to a library of two thousand reports, the oldest files in
+    reach, so a stalest-first dream read nothing but them (all 34 files of the 2026-11-28 dream).
+    Those files are not the knowledge base. The answer is cached per folder.
+    """
+    parent = str(path.parent)
+    hit = _seen.get(parent)
+    if hit is None:
+        try:
+            real = os.path.realpath(parent)
+            hit = real == real_root or real.startswith(real_root.rstrip("\\/") + os.sep)
+        except OSError:
+            hit = False
+        _seen[parent] = hit
+    return hit
+
+
 # ---------------------------------------------------------------------------
 # Corpus builder
 # ---------------------------------------------------------------------------
@@ -121,8 +157,16 @@ def build_corpus(
         scope_dir = root / scope
         if not scope_dir.exists():
             continue
+        try:
+            real_scope = os.path.realpath(scope_dir)
+        except OSError:
+            continue
+        seen_dirs: dict = {}
         for path in sorted(scope_dir.rglob("*.md")):
             if path.name.startswith("_"):
+                continue
+            if not _inside(path, real_scope, seen_dirs):
+                stats["linked_skipped"] = stats.get("linked_skipped", 0) + 1
                 continue
             try:
                 mtime = path.stat().st_mtime
@@ -165,27 +209,96 @@ def build_corpus(
 # Dream prompt
 # ---------------------------------------------------------------------------
 
+# The task comes AFTER the files (2026-11-29, ATL-077). With the five questions above a corpus of
+# 24,000 characters, a local model whose context is shorter than the prompt lost the task and wrote
+# a summary of whatever files it could still see, with no QUESTIONS section at all.
 _DREAM_PROMPT = """\
-You are performing a meta-cognitive review of a personal AI knowledge base.
-Read the files below and answer each of the five questions in 3-6 sentences of
-plain prose. No lists, no em-dashes, no emojis. Be specific about names, tools,
-and projects. Use ISO 8601 dates when referring to time.
+Below are files from one person's working knowledge base: their rules, their projects and their
+reference notes. Read them. The task comes after the files.
 
-When a RECENT WORK section is present it lists what the operator's sessions, commits and Brain
-jobs did in the last seven days; weigh it in questions 2, 3 and 5 (what the corpus says versus
-what the week shows, what repeated, what the next session should ask).
+KNOWLEDGE BASE:
+{corpus}
 
-Questions:
+END OF KNOWLEDGE BASE.
+
+TASK: write a review of this knowledge base as a whole. Do not summarize the files one by one.
+Write exactly five sections in this order. Each section starts on its own line with the heading
+shown, heading text unchanged.
+
 1. HIGH CONFIDENCE: What does this knowledge base know with confidence?
 2. UNCERTAIN: What seems stale, ambiguous, or possibly wrong?
 3. PATTERNS: What recurring rules, preferences, or approaches appear?
 4. GAPS: What would a deeply knowledgeable assistant want to know that is missing?
 5. QUESTIONS: What 3-5 specific questions should be asked in the next session?
 
-KNOWLEDGE BASE:
-{corpus}
+Sections 1 to 4: 3-6 sentences of plain prose each, no lists. Section 5: one question per line,
+each line starting with "- " and ending with a question mark, each naming a project, file, tool or
+rule that appears in the files. No em-dashes, no emojis. Be specific about names, tools, and
+projects. Use ISO 8601 dates when referring to time.
 
-REFLECTION:"""
+When a RECENT WORK section is present it lists what the operator's sessions, commits and Brain
+jobs did in the last seven days; weigh it in sections 2, 3 and 5 (what the files say versus
+what the week shows, what repeated, what the next session should ask).
+
+REVIEW:"""
+
+
+_QUESTION_MARKERS = ("5. QUESTIONS:", "QUESTIONS:")
+_MAX_QUESTION_PROPOSALS = 3
+# Unanswered dream questions already on the desk: at this many, a new dream files none. A desk
+# nobody has cleared must not grow by three rows a night.
+_MAX_PENDING_DREAM_PROPOSALS = 6
+
+
+def parse_questions(reflection: str, limit: int = 5) -> list[str]:
+    """The questions of a reflection's QUESTIONS section, one per item, at most ``limit``.
+
+    Reads lines after the last QUESTIONS heading; a line counts when it ends with a question mark
+    once its bullet or number is removed. A reflection with no such section gives [].
+    """
+    text = reflection or ""
+    tail = ""
+    for marker in _QUESTION_MARKERS:
+        idx = text.rfind(marker)
+        if idx != -1:
+            tail = text[idx + len(marker):]
+            break
+    found: list[str] = []
+    for line in tail.splitlines():
+        item = line.strip().lstrip("-*0123456789.) \t").strip()
+        if len(item) > 12 and item.endswith("?") and item not in found:
+            found.append(item)
+        if len(found) >= limit:
+            break
+    return found
+
+
+def file_question_proposals(questions: list[str], date: str, *, db_path: Optional[Path] = None) -> int:
+    """File a dream's first questions as proposals for the operator's desk; the number filed.
+
+    A dream ended with questions "for the next session" and nothing carried them anywhere (ATL-077).
+    Each becomes a ticket proposal: nothing is written until the operator approves it. The same
+    question asked again within 30 days is not filed twice (the store's own rule), and nothing is
+    filed while ``_MAX_PENDING_DREAM_PROPOSALS`` earlier ones still wait. Never raises.
+    """
+    try:
+        from atlas_plus.brain import learning
+        waiting = sum(1 for p in learning.list_proposals("pending", 500, db_path=db_path)
+                      if str(p.get("source", "")).startswith("dream"))
+        filed = 0
+        for question in questions[:_MAX_QUESTION_PROPOSALS]:
+            if waiting + filed >= _MAX_PENDING_DREAM_PROPOSALS:
+                break
+            row = learning.add_proposal(
+                "dream", "ticket", f"Dream question: {question}",
+                f"The nightly dream of {date} ended with this question for the next session:\n\n"
+                f"{question}\n\nApprove to open a ticket for it; reject when it is answered or not worth asking.",
+                {"assignee": "human", "priority": "low", "effort": "S"}, db_path=db_path)
+            if not row.get("deduplicated"):
+                filed += 1
+        return filed
+    except Exception:  # noqa: BLE001 - a dream that cannot reach the desk is still a dream
+        return 0
 
 
 def _recent_work_block(max_chars: int = 5000) -> str:
@@ -308,7 +421,8 @@ def run_dream(
         f"corpus_hash: {corpus_hash}\n---\n\n"
     )
     header = f"# Sextant Dream -- {date}\n\n*Generated from {stats['files']} memory files.*\n\n"
-    content = frontmatter + header + _ascii_safe(reflection) + "\n"
+    reflection = _ascii_text(reflection)
+    content = frontmatter + header + reflection + "\n"
 
     # Write output
     if autonomous:
@@ -332,6 +446,10 @@ def run_dream(
     except OSError as e:
         result["error"] = f"Write failed: {e}"
         return result
+
+    questions = parse_questions(reflection)
+    result["questions"] = len(questions)
+    result["proposals_filed"] = file_question_proposals(questions, date) if questions else 0
 
     if not autonomous:
         result["note"] = (

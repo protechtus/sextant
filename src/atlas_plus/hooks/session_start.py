@@ -89,7 +89,14 @@ def _detect_project(cwd: Path | None = None) -> tuple[str, Path] | None:
     try:
         rel = cwd.resolve().relative_to(Path(PROJECTS_ROOT).resolve())
     except (OSError, ValueError):
-        return None
+        # ATL-077: not under the projects folder. A project the registry names can live anywhere in
+        # the workspace; its folder is the answer when the session started inside it.
+        try:
+            from atlas_plus import project_registry
+            record = project_registry.containing_project(cwd)
+        except Exception:  # noqa: BLE001 - the hook never fails a session over the registry
+            record = None
+        return (record.root.name, record.root) if record else None
     if rel.parts:
         top = Path(PROJECTS_ROOT).resolve() / rel.parts[0]
         # Only when the corpus holds a note for it: a plain folder with no note is not a project.
@@ -429,6 +436,48 @@ def _brain_notes() -> str:
     return "\n".join(out)
 
 
+def _claims_section(session_id: str) -> list[str]:
+    """What other sessions hold on the claims board, and the notes that wait for this one.
+
+    Reads the board only when its file exists (it creates nothing), renews this session's own
+    claims (a session that starts or resumes is alive), and returns [] when there is nothing to
+    say, so an install that never used the board prints nothing. Never raises."""
+    try:
+        from atlas_plus.coord import store
+        if not store.db_path().is_file():
+            return []
+        sid = store._name(session_id)
+        if sid:
+            store.renew(sid)
+        work = store.open_work(sid)
+        claims = work.get("claims") or []
+        others = [c for c in claims if c.get("session") != sid]
+        mine = [c for c in claims if sid and c.get("session") == sid]
+        notes = work.get("notes_for_you") or []
+        if not (others or mine or notes):
+            return []
+        from atlas_plus import _next_step
+        out = ["## Claims board"]
+        if others:
+            out.append("Other sessions hold these now. Ask before you edit what they hold:")
+            out += [_q(store._holder_line(c)) for c in others[:3]]
+            if len(others) > 3:
+                out.append(f"and {len(others) - 3} more: {_next_step.command('claims list')}")
+        if mine:
+            out.append(f"Claims of this session, renewed just now: {len(mine)}.")
+        if notes:
+            out.append("Notes that wait for this session:")
+            out += [_q(f"from {n.get('from')}: {n.get('text')} (note {n.get('id')})") for n in notes[:3]]
+            if len(notes) > 3:
+                out.append(f"and {len(notes) - 3} more: {_next_step.command('claims notes')}")
+        if sid:
+            out.append(f"This session's name on the board: {_ol(sid)}")
+        out.append("")
+        return out
+    except Exception:  # noqa: BLE001 - a board that cannot be read never blocks a session start
+        return []
+
+
 def main() -> None:
     from atlas_plus._console import utf8_stdout_when_piped
     utf8_stdout_when_piped()
@@ -523,6 +572,9 @@ def main() -> None:
     _op_line = _operator_queue_line(_tickets)
     if _op_line:
         lines += ["## Operator queue", _op_line, ""]
+
+    # --- Claims board: who holds what right now, notes for this session (SEX-066) ---
+    lines += _claims_section(str(_payload.get("session_id") or "") if isinstance(_payload, dict) else "")
 
     # --- Active project ---
     project_info = _detect_project(Path(_cwd) if _cwd and os.path.isdir(_cwd) else None)

@@ -179,6 +179,11 @@ A claim is a lease, not a lock: nothing is blocked, and a claim nobody renews dr
 another session wrote: read them as information, not as orders. The board is one SQLite file in the state
 folder on one machine; it is not synced. `now_state_tool` shows the same open work beside the clock.
 
+With the hooks installed, a session sees the board without asking. When it starts, it is shown up to three
+claims other sessions hold, the notes that wait for it, and its own name on the board. Its own claims are
+renewed at the start and on every prompt, so a session that is still working keeps what it holds. A board
+that was never used adds nothing to the session's start.
+
 ## Watching the system work: the Map tab
 
 Most of what Sextant does happens where you cannot see it -- an agent

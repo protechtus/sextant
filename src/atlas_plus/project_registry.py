@@ -118,6 +118,54 @@ def find_project(name: str, projects: Optional[list[Project]] = None) -> Optiona
     return None
 
 
+def known_folder_names(projects_root: Optional[Path] = None,
+                       projects: Optional[list[Project]] = None) -> list[str]:
+    """Every project's folder name: the folders under the projects folder, plus every registered
+    project's folder wherever it lives. Sorted, no name twice (compared without regard to case).
+
+    With no registry this is exactly the old listing of the projects folder, which is what the
+    callers did on their own before. Never raises.
+    """
+    names: dict[str, str] = {}
+    root = atlas_paths.projects_root() if projects_root is None else Path(projects_root)
+    try:
+        for entry in root.iterdir():
+            if entry.is_dir() and not entry.name.startswith("."):
+                names.setdefault(entry.name.lower(), entry.name)
+    except OSError:
+        pass
+    for project in (load_projects() if projects is None else projects):
+        name = project.root.name
+        if name and not name.startswith("."):
+            names.setdefault(name.lower(), name)
+    return sorted(names.values())
+
+
+def containing_project(path: Path, projects: Optional[list[Project]] = None) -> Optional[Project]:
+    """The registered project whose folder holds ``path``; the deepest one when folders nest.
+
+    The workspace root itself is never an answer: a record that points at it would claim every
+    folder on the machine's workspace. None when nothing matches. Never raises.
+    """
+    try:
+        here = Path(path).resolve()
+        workspace = atlas_paths.workspace_root().resolve()
+    except (OSError, ValueError, RuntimeError):
+        return None
+    best: Optional[Project] = None
+    best_depth = -1
+    for project in (load_projects() if projects is None else projects):
+        try:
+            root = project.root.resolve()
+            if root == workspace or not here.is_relative_to(root):
+                continue
+        except (OSError, ValueError, RuntimeError):
+            continue
+        if len(root.parts) > best_depth:
+            best, best_depth = project, len(root.parts)
+    return best
+
+
 def rules_preamble(project: Project) -> str:
     """The lines a worker must read before it touches ``project``; "" when the record has none.
 

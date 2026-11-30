@@ -131,7 +131,7 @@ Prefer editing config by hand, or using Claude Desktop? The snippets in
   inside a project. `sextant setup --client cursor` prints the block;
   `sextant uninstall` reports both locations.
 
-Restart the client and you have 35 memory tools available in-session.
+Restart the client and you have 36 memory tools available in-session.
 Ask your assistant to call `memory_health` -- the healthy reply is
 `{"status": "ok", "memory_root_exists": true}`. A `"degraded"` status
 comes with a `hint` field naming the usual causes (step 1 skipped, or an
@@ -300,7 +300,8 @@ imported vault: `--scope reference:obsidian/README`.
   (in a uv-made venv there is no pip -- use `uv pip install -e ".[telegram]"`), set
   `ATLAS_TELEGRAM_BOT_TOKEN` (from @BotFather) and `ATLAS_TELEGRAM_ALLOWED_USERS`
   (your numeric Telegram user id, from @userinfobot; the bot refuses to run
-  without an allowlist), then run `sextant-telegram-bot`.
+  without an allowlist), then run `sextant-telegram-bot`. Agents and jobs can then send you a line
+  and ask you a question and wait for the answer: [HOWTO-telegram.md](HOWTO-telegram.md).
 
 Everything binds loopback and fails closed by default. Two write switches,
 deliberately separate: asking your assistant to remember something is an

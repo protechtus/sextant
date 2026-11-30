@@ -889,7 +889,10 @@ def _reflexion_loop(ctx: ExecutorContext) -> ExecutionResult:
     """Weekly reflexion over facts ingested in the last 7 days. With ATLAS_AUTONOMOUS
     off, every REVISE is downgraded to a review ticket (no temporal-graph writes)."""
     python = _pytest_python(_PROJECT_ROOT)
-    cmd = [str(python), "-m", "atlas_plus.curation.reflexion_loop", "--days", "7"]
+    # The loop stops itself two minutes inside the limit below and reports what it left (ATL-077):
+    # a week of facts is more model calls than 900 s holds, and a killed run recorded nothing.
+    cmd = [str(python), "-m", "atlas_plus.curation.reflexion_loop", "--days", "7",
+           "--budget-seconds", "780"]
     # Reflexion critiques a week of ingested facts in batches of 5 LLM calls on the
     # local model; 300s was never enough (it timed out every run). Give it room.
     return _run_reporting_subprocess(ctx, cmd, "reflexion-loop.md", "Reflexion Loop", timeout=900)

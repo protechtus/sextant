@@ -235,6 +235,7 @@ _PURPOSE = {
     "suggest-facts": "scan a transcript and propose facts",
     "summarize-session": "the transcript summariser (uses the configured model)",
     "sync": "device sync with a hub",
+    "telegram": "Telegram, both ways: send as a named sender, ask a question and wait, see who waits",
     "telegram-bot": "the Telegram bot",
     "temporal": "query the temporal knowledge graph",
     "tickets": "local tickets",
@@ -420,6 +421,22 @@ def cmd_claims(ctx: typer.Context) -> None:
     from atlas_plus.coord.cli import main as claims_main
 
     _delegate(claims_main, "sextant claims", ctx.args)
+
+
+@app.command("telegram", **_PASSTHROUGH)
+def cmd_telegram(ctx: typer.Context) -> None:
+    """Telegram, both ways (same as sextant-telegram): send, ask, waiting, agents, log."""
+    from atlas_plus.telegram.cli import main as telegram_main
+
+    _delegate(telegram_main, "sextant telegram", ctx.args)
+
+
+@app.command("ask", **_PASSTHROUGH)
+def cmd_ask(ctx: typer.Context) -> None:
+    """Ask your person one question on Telegram and wait for the answer (same as sextant telegram ask)."""
+    from atlas_plus.telegram.cli import main as telegram_main
+
+    _delegate(telegram_main, "sextant telegram", ["ask", *ctx.args])
 
 
 @app.command("verify", **_PASSTHROUGH)

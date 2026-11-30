@@ -28,6 +28,7 @@ from atlas_plus._fsutil import make_private_dir
 import json
 import os
 import sys
+import time
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Optional
@@ -42,6 +43,14 @@ _BATCH_SIZE = 5  # facts per LLM call
 # Stop early when the model is down: 3 consecutive failed batches instead of running the worker's
 # 900 s clock out on an unreachable Ollama (every weekly run 11-01..11-15 ended that way; review 2026-11-20).
 _MAX_CONSECUTIVE_LLM_ERRORS = 3
+# Facts a program wrote from a transcript's own counters. There is little in them to critique, so
+# they are reviewed last: when the run has a time budget, it goes to the facts a person or a
+# model worded (ATL-077: 263 of one week's 648 facts were these, and 130 model calls did not fit
+# in 900 seconds, so the run was killed every week with nothing recorded).
+_COUNTER_PREDICATES = frozenset({
+    "top_tool_used", "distinct_tools", "session_type", "files_touched_count",
+    "has_model", "worked_in_project", "used_tokens",
+})
 
 
 def _is_autonomous() -> bool:
@@ -223,6 +232,8 @@ def run_reflexion_loop(
     lookback_days: int = _DEFAULT_LOOKBACK_DAYS,
     dry_run: bool = False,
     _provider=None,
+    budget_seconds: Optional[float] = None,
+    _clock=time.monotonic,
 ) -> dict:
     """Review recently written facts via LLM critique.
 
@@ -230,6 +241,8 @@ def run_reflexion_loop(
         lookback_days: How far back to look for recently written facts.
         dry_run:       If True, collect facts but skip LLM calls and modifications.
         _provider:     Inject a FileTemporalProvider instance (used in tests).
+        budget_seconds: Stop before a batch that would not finish inside this many seconds;
+                       the report says how many facts were left. None = no limit.
 
     Returns a report dict with counts and per-fact results.
     """
@@ -256,7 +269,11 @@ def run_reflexion_loop(
                 "ingested_at": fact.ingested_at,
                 "authority": fact.authority,
                 "confidence": fact.confidence,
+                "_counter": getattr(fact, "predicate", "") in _COUNTER_PREDICATES,
             })
+    # Worded facts first, newest first; a program's counters last.
+    recent.sort(key=lambda f: f["ingested_at"], reverse=True)
+    recent.sort(key=lambda f: f.pop("_counter"))
 
     report: dict = {
         "date": _date_str(),
@@ -269,6 +286,8 @@ def run_reflexion_loop(
         "skipped": 0,
         "errors": 0,
         "aborted": None,
+        "not_reviewed": 0,
+        "stopped": None,
         "results": [],
     }
 
@@ -288,9 +307,20 @@ def run_reflexion_loop(
         return report
 
     consecutive_errors = 0
+    started = _clock()
+    slowest_batch = 0.0
     # Process in batches
     for batch_start in range(0, len(recent), _BATCH_SIZE):
         batch = recent[batch_start: batch_start + _BATCH_SIZE]
+        batch_began = _clock()
+        if budget_seconds is not None and batch_began - started + slowest_batch > budget_seconds:
+            report["not_reviewed"] = len(recent) - batch_start
+            report["stopped"] = (
+                f"time budget of {int(budget_seconds)} s reached after {batch_start} fact(s); "
+                f"{report['not_reviewed']} left for the next run"
+            )
+            print(f"[reflexion-loop] {report['stopped']}", file=sys.stderr)
+            break
         facts_block = _build_facts_block(batch)
         prompt = _CRITIQUE_PROMPT.format(facts_block=facts_block)
 
@@ -311,6 +341,7 @@ def run_reflexion_loop(
                 break
             continue
         consecutive_errors = 0
+        slowest_batch = max(slowest_batch, _clock() - batch_began)
 
         critiques = _parse_critique(raw, batch)
 
@@ -386,12 +417,17 @@ def main() -> None:
         "--dry-run", "-n", action="store_true",
         help="Collect facts but skip LLM calls and all modifications.",
     )
+    parser.add_argument(
+        "--budget-seconds", type=float, default=0,
+        help="Stop before a batch that would not finish inside this many seconds (default: no limit).",
+    )
     args = parser.parse_args()
 
     autonomous = _is_autonomous()
     print(f"[reflexion-loop] Lookback: {args.days}d | autonomous: {autonomous} | dry-run: {args.dry_run}")
 
-    report = run_reflexion_loop(lookback_days=args.days, dry_run=args.dry_run)
+    report = run_reflexion_loop(lookback_days=args.days, dry_run=args.dry_run,
+                                budget_seconds=args.budget_seconds or None)
 
     print(
         f"[reflexion-loop] Reviewed {report['facts_reviewed']} fact(s): "

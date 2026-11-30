@@ -173,6 +173,10 @@ def main() -> None:
         from .slcene_tip import cmd_slc
     except ImportError:
         cmd_slc = None
+    try:  # this machine's remote reports: a private module, left out of the public build
+        from . import keeper_cmd
+    except ImportError:
+        keeper_cmd = None
     from .commands import cmd_dispatch_plan, cmd_recent_tasks, cmd_system_health, cmd_research_gaps, cmd_gap_report, cmd_decay_report, cmd_ticket_sync, cmd_ticket_health
     from telegram import Update
     from telegram.ext import ContextTypes, MessageHandler, filters
@@ -195,9 +199,12 @@ def main() -> None:
             await handler(update, ctx)
         return _inner
 
+    if keeper_cmd:  # /help then also lists the two commands below
+        cmd_help = keeper_cmd.with_help(cmd_help)
     commands = [
         ("help", cmd_help),
         ("start", cmd_help),
+        *([("cockpit", keeper_cmd.cmd_cockpit), ("keeper", keeper_cmd.cmd_keeper)] if keeper_cmd else []),
         ("ticket", cmd_ticket),
         ("queue", cmd_queue),
         ("tickets", cmd_tickets),
@@ -273,6 +280,10 @@ def main() -> None:
         ("next_actions", cmd_next_actions),
     ]
 
+    # two-way routing (telegram-routing lane, 2026-11-29): /waiting /to /steward and friends
+    from . import two_way
+    commands = two_way.extend_commands(commands)
+
     for name, handler in commands:
         app.add_handler(CommandHandler(name, guarded(handler)))
 
@@ -323,10 +334,12 @@ def main() -> None:
                 log.error("Brain call failed: %s", exc)
             await update.message.reply_text(reply[:4096])
 
-        app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, guarded(cmd_brain_message)))
+        # two-way routing: a reply to an agent's message goes to that agent, anything else to Brain as before
+        two_way.install(app, guarded, cmd_brain_message)
         log.info("Brain routing enabled -> %s", BRAIN_URL)
     else:
-        log.info("ATLAS_BRAIN_URL not set -- plain messages will be ignored.")
+        two_way.install(app, guarded, None)  # two-way routing works without Brain
+        log.info("ATLAS_BRAIN_URL not set -- plain messages will be ignored (replies to agents are still routed).")
 
     log.info("Sextant Telegram bot started (long-poll). Press Ctrl-C to stop.")
     log.info("Allowed users: %s", ALLOWED_USERS or "UNRESTRICTED")

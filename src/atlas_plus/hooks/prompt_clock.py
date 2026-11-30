@@ -19,7 +19,25 @@ from __future__ import annotations
 import sys
 
 
+def _renew_claims() -> None:
+    """Heartbeat for the claims board: a session that sends a prompt is alive, so its own claims
+    move a full lease ahead. Only when a board file exists (nothing is created) and the hook was
+    handed a session id. Prints nothing, never raises."""
+    try:
+        from atlas_plus.coord import store
+        if not store.db_path().is_file():
+            return
+        from atlas_plus.hooks.scope import read_payload
+        payload = read_payload(timeout=0.5)
+        sid = store._name(payload.get("session_id") if isinstance(payload, dict) else "")
+        if sid:
+            store.renew(sid)
+    except Exception:  # noqa: BLE001 - never block a prompt
+        return
+
+
 def main() -> None:
+    _renew_claims()
     try:
         from atlas_plus.mcp.memory_server.tools.now_state import world_clock_line
         line = world_clock_line()

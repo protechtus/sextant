@@ -21,8 +21,34 @@ async def push(
     priority: str = "default",
     tags: list[str] | None = None,
     topic: str | None = None,
+    *,
+    sender: str = "",
+    kind: str = "info",
+    project: str = "",
 ) -> bool:
-    """Send a push notification via ntfy.sh. Returns True on success."""
+    """Send a push notification via ntfy.sh. Returns True on success.
+
+    One roof with the Telegram channel (`outbound.py`): the text always passes the redaction
+    helper, and a caller that names its `sender` gets the same rules as a Telegram message
+    (kind, per-project mute, quiet hours, the duplicate check and the flood limit). Callers
+    written before `sender` existed keep working unchanged.
+    """
+    if sender:
+        from . import outbound as _outbound
+
+        gate = _outbound.check(message, sender=sender, kind=kind, project=project, title=title)
+        if not gate["ok"]:
+            log.info("ntfy push held (%s): %s", gate.get("skipped"), gate.get("error"))
+            return False
+        message, title = gate["text"], gate["title"] or title
+    else:
+        try:
+            from atlas_plus import redaction as _redaction
+
+            message = _redaction.redact(message) or ""
+        except Exception:  # noqa: BLE001 - a push that cannot be checked is not sent
+            log.warning("ntfy push skipped: the text could not be checked for secrets")
+            return False
     t = topic or NTFY_TOPIC
     if not t:
         log.debug("ATLAS_NTFY_TOPIC not set — skipping push notification")

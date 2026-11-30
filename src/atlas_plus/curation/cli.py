@@ -733,8 +733,15 @@ def cmd_convergence(
     from atlas_plus._yaml import load_mapping as _load_mapping
     from datetime import datetime, timezone, date
 
+    from atlas_plus.curation.dream_mode import _inside
+
     scan_root = MEMORY_ROOT / scope if scope else MEMORY_ROOT
     results = []
+    # A folder linked into the corpus is not the corpus (ATL-077): on the owner's machine a junction
+    # under reference/ leads to 11,000 library reports, and reading each one took this scan from
+    # 20 seconds to 139 against the weekly job's 60 second limit. It timed out every week.
+    real_root = os.path.realpath(scan_root)
+    seen_dirs: dict = {}
 
     for path in sorted(scan_root.rglob("*.md")):
         rel = path.relative_to(MEMORY_ROOT)
@@ -742,6 +749,8 @@ def cmd_convergence(
         if any(p in {"archive", "_sync", "versions", "_atlas"} for p in parts):
             continue
         if rel.name.startswith("_"):
+            continue
+        if not _inside(path, real_root, seen_dirs):
             continue
         try:
             text = path.read_text(encoding="utf-8", errors="replace")

@@ -152,12 +152,13 @@ The MCP server exposes these tools to all connected clients:
 | `claims_release_tool` | Give up one claim, or all of this session's claims |
 | `claims_who_tool` | Who holds a file, the live claims, and the notes waiting for this session |
 | `claims_note_tool` | Leave another session a note, or acknowledge one |
+| `telegram_ask_tool` | Ask the person one question over Telegram and wait for the answer (it answers that question and approves nothing else) |
 | `temporal_build_tool` | Ingest sessions into the temporal graph |
 | `temporal_search_tool` | Search the temporal knowledge graph |
 | `temporal_history_tool` | Retrieve entity history |
 | `temporal_entities_tool` | List all named entities in the temporal graph |
 
-(35 tools total -- `tests/test_docs_claims.py` holds this table to the
+(36 tools total -- `tests/test_docs_claims.py` holds this table to the
 `@mcp.tool` registrations in `server.py`, so it cannot silently drift again.)
 
 Temporal graph source options (sextant-temporal build --source X):

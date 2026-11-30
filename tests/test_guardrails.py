@@ -3197,6 +3197,8 @@ def test_g26_self_test_the_scan_sees_this_tree():
 # ----------------------------------------------------------------------------------------------
 
 ALLOW_G27: dict[tuple[str, str, str], str] = {
+    ('src/atlas_plus/web/brain_live.py', '_tail_lines', 'raw'):
+        "the tail of a task's progress log or artifact the product wrote, never a note",
     ('src/atlas_plus/_proc.py', 'stdout_text', 'self.stdout'):
         "a child program's output, never a note",
     ('src/atlas_plus/_proc.py', 'stderr_text', 'self.stderr_tail'):

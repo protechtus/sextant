@@ -52,14 +52,14 @@ def _recent_projects_from_history(days: int = 14) -> list[str]:
     cutoff_str = (now.date().isoformat())
     projects: set[str] = set()
 
-    known: set[str] = set()
-    try:
-        known = {d.name.lower() for d in PROJECTS_ROOT.iterdir() if d.is_dir()}
-    except OSError:
-        pass
+    # ATL-077: registered projects outside the projects folder count too.
+    from atlas_plus import project_registry
+    known = {n.lower() for n in project_registry.known_folder_names(PROJECTS_ROOT)}
 
     raw = history.read_text(encoding="utf-8", errors="replace")
-    for match in re.finditer(r"^## (\d{4}-\d{2}-\d{2}) - (.+)$", raw, re.MULTILINE):
+    # Headings are "## YYYY-MM-DD - Title" or, since mid-2026, "## YYYY-MM-DD HH:MM -- Title". The old
+    # single-dash-only pattern matched no heading with a time in it, so this scan saw no recent session.
+    for match in re.finditer(r"^## (\d{4}-\d{2}-\d{2})(?:[ T]\d{2}:\d{2})?\s+-{1,2}\s+(.+)$", raw, re.MULTILINE):
         date_str = match.group(1)
         title = match.group(2).lower()
         try:
@@ -85,8 +85,14 @@ def scan_stale_projects(since_days: int = 14) -> list[dict]:
     stale: list[dict] = []
     now = datetime.now(timezone.utc)
 
+    from atlas_plus import project_registry
+    registered = project_registry.load_projects()
+
     for project in recent:
-        proj_file = MEMORY_ROOT / "projects" / f"{project}.md"
+        # ATL-077: the registry names a project's note when it is not "<folder>.md". File name only.
+        record = project_registry.find_project(project, registered)
+        note_name = Path(record.note).name if record and record.note else f"{project}.md"
+        proj_file = MEMORY_ROOT / "projects" / note_name
         if not proj_file.exists():
             stale.append({"project": project, "reason": "no memory file", "days_old": None})
             continue

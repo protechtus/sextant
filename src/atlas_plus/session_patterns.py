@@ -36,11 +36,11 @@ def _extract_project_from_title(title: str) -> str | None:
     Looks for known project directory names that appear in the title text.
     Returns the first match or None.
     """
-    projects_root = atlas_paths.projects_root()
-    try:
-        known = {d.name.lower() for d in projects_root.iterdir() if d.is_dir() and not d.name.startswith(".")}
-    except OSError:
-        known = set()
+    # ATL-077: registered projects outside the projects folder count too. Longest name first, so
+    # the answer no longer depends on the order a set happens to iterate in.
+    from atlas_plus import project_registry
+    known = sorted((n.lower() for n in project_registry.known_folder_names(atlas_paths.projects_root())),
+                   key=lambda n: (-len(n), n))
 
     lower = title.lower()
     for name in known:

@@ -37,6 +37,10 @@ try:  # optional project registry pane; the module is a private extension
     from atlas_plus.web import projects_pane
 except ImportError:  # pragma: no cover - public build
     projects_pane = None  # type: ignore[assignment]
+try:  # the live Brain view (Brain tab)
+    from atlas_plus.web import brain_live
+except ImportError:  # pragma: no cover - a build without the module
+    brain_live = None  # type: ignore[assignment]
 
 
 from atlas_plus._yaml import fast_safe_load as _fast_yaml_load
@@ -688,6 +692,10 @@ async def _security_headers(request, call_next):
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     return response
+
+
+if brain_live is not None:  # the live Brain view: routes and markup live in web/brain_live.py
+    app.include_router(brain_live.build_router(_check_auth, BRAIN_URL, _brain_headers))
 
 
 # ---------------------------------------------------------------------------
@@ -3799,12 +3807,11 @@ async def ticket_projects(request: Request):
 
 @app.get("/api/projects")
 async def projects_list(request: Request):
-    """GET /api/projects -- list project directory names under ATLAS_PROJECTS_ROOT."""
+    """GET /api/projects -- project folder names: those under ATLAS_PROJECTS_ROOT, plus every
+    project the registry names wherever it lives (ATL-077)."""
     _check_auth(request)
-    root = atlas_paths.projects_root()
-    if not root.exists():
-        return []
-    return sorted(d.name for d in root.iterdir() if d.is_dir() and not d.name.startswith("."))
+    from atlas_plus import project_registry
+    return project_registry.known_folder_names(atlas_paths.projects_root())
 
 
 @app.get("/api/inbox", response_class=HTMLResponse)
@@ -5588,6 +5595,7 @@ window.addEventListener("DOMContentLoaded",function(){{var miss=[];if(typeof htm
   <div class="tab" data-tab="inbox" onclick="switchTab('inbox')" role="tab" id="tabbtn-inbox" aria-controls="tab-inbox" aria-selected="false" tabindex="-1">Inbox</div>
   <div class="tab" data-tab="tasks" onclick="switchTab('tasks')" role="tab" id="tabbtn-tasks" aria-controls="tab-tasks" aria-selected="false" tabindex="-1">Tasks<span id="tasks-badge" class="ml-1 text-yellow-400 text-xs"></span></div>
   <div class="tab" data-tab="services" onclick="switchTab('services')" role="tab" id="tabbtn-services" aria-controls="tab-services" aria-selected="false" tabindex="-1">Services</div>
+  {brain_live.tab_button() if brain_live is not None else ''}
   <div class="tab" data-tab="chat" onclick="switchTab('chat')" role="tab" id="tabbtn-chat" aria-controls="tab-chat" aria-selected="false" tabindex="-1">Brain Chat</div>
   <div class="tab" data-tab="agents" onclick="switchTab('agents')" role="tab" id="tabbtn-agents" aria-controls="tab-agents" aria-selected="false" tabindex="-1">Agents</div>
   <div class="tab" data-tab="memory" onclick="switchTab('memory')" role="tab" id="tabbtn-memory" aria-controls="tab-memory" aria-selected="false" tabindex="-1">Memory<span id="facts-badge" class="ml-1 text-amber-400 text-xs"></span></div>
@@ -6129,6 +6137,7 @@ window.addEventListener("DOMContentLoaded",function(){{var miss=[];if(typeof htm
 
 <!-- TOOLS TAB (local tool panes) -->
 {_tools_tab_html()}
+{brain_live.tab_html() if brain_live is not None else ''}
 
 <!-- PROJECTS TAB (optional registry) -->
 <div id="tab-projects" role="tabpanel" aria-labelledby="tabbtn-projects" class="tab-content block-tab h-full overflow-y-auto">
