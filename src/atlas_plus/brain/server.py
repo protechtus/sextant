@@ -1435,7 +1435,8 @@ def main() -> None:
     # The app OBJECT, not an import string: `python -m atlas_plus.brain.server --no-auth`
     # imports a second module instance whose _ALLOW_NO_AUTH is still False (wave-2
     # 2026-11-09, SEC-02); the console script and this path now serve the same instance.
-    uvicorn.run(app, host=host, port=_PORT, reload=False, proxy_headers=False)
+    from atlas_plus import _serve_limits  # a head deadline and a connection cap (SEX-053, AG152)
+    uvicorn.run(_serve_limits.body_deadline(app, "Brain"), **_serve_limits.server_limits("Brain"), host=host, port=_PORT, reload=False, proxy_headers=False)
 
 
 class _RedactKeys(logging.Filter):

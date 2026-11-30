@@ -20,6 +20,7 @@ digest folds in, so what Claude sessions did reaches Brain without an HTTP depen
 """
 
 from __future__ import annotations
+from atlas_plus._readahead import read_note_text
 
 import json
 import os
@@ -99,7 +100,7 @@ def _notes_for(day: str, state_dir: Optional[Path]) -> list[dict]:
     if not path.exists():
         return []
     out: list[dict] = []
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in read_note_text(path, "utf-8-sig").splitlines():
         line = line.strip()
         if not line:
             continue
@@ -141,7 +142,7 @@ def parse_day_entries(text: str, day: str) -> list[dict]:
 
 def _read(path: Path, limit: int = 2_000_000) -> str:
     try:
-        return path.read_text(encoding="utf-8", errors="replace")[:limit]
+        return read_note_text(path, "utf-8-sig")[:limit]
     except OSError:
         return ""
 

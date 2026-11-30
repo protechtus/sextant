@@ -7,6 +7,7 @@ Keep output under ~800 tokens. Fast exit if anything fails — never block a ses
 """
 
 from __future__ import annotations
+from atlas_plus._readahead import read_note_text
 
 import json
 import os
@@ -48,7 +49,7 @@ _SOURCE_COMMENT = re.compile(r"(?m)^[ \t]*<!--\s*source:[^>\n]*-->[ \t]*\r?\n?|[
 
 def _read_file(path: Path, max_chars: int = 600) -> str:
     try:
-        text = path.read_text(encoding="utf-8-sig", errors="replace")
+        text = read_note_text(path, "utf-8-sig")
         if "\ufffd" in text:
             # a cp932/latin-1 note would prime as mojibake with no warning (MN23)
             return f"({path.name} is not UTF-8: re-save it as UTF-8; `sextant doctor` lists such notes)"
@@ -146,8 +147,8 @@ def _house_rules() -> str:
     """
     from atlas_plus import paths as atlas_paths
     try:
-        raw = (atlas_paths.memory_root() / "identity" / "house-rules.md").read_text(
-            encoding="utf-8-sig", errors="replace"   # a BOM hid the first rule (MN14, sweep 11)
+        raw = read_note_text(  # a BOM hid the first rule (MN14, sweep 11); UTF-16 reads as text (AG153)
+            atlas_paths.memory_root() / "identity" / "house-rules.md", "utf-8-sig"
         )
     except OSError:
         return ""
@@ -412,7 +413,7 @@ def _brain_notes() -> str:
     try:
         reports = sorted((STATE_DIR / "reports").glob("supervisor-*.md"))
         if reports:
-            text = reports[-1].read_text(encoding="utf-8", errors="replace")
+            text = read_note_text(reports[-1], "utf-8-sig")
             m = re.search(r"(?ms)^## 3\. Recommendations\s*\n(.*?)(?:\n## |\Z)", text)
             recs = [ln.strip() for ln in (m.group(1) if m else "").splitlines() if re.match(r"^\s*\d+\.", ln)][:3]
             if recs:
@@ -663,7 +664,7 @@ def main() -> None:
         if dated:
             history_file = dated[-1]
     if history_file.exists():
-        text = history_file.read_text(encoding="utf-8-sig", errors="replace")
+        text = read_note_text(history_file, "utf-8-sig")
         # Find the first ## entry (the Stop hook's log starts with it on its first line: AG40)
         idx = 0 if text.startswith("## ") else text.find("\n## ")
         if idx != -1:

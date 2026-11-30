@@ -972,9 +972,13 @@ def check_memory_corpus(scan: Optional[list["MemoryFile"]] = None) -> dict:
     if bad:
         # A cp932-saved note primed as mojibake and refused writes with an unnamed error (AG17).
         result["not_utf8"] = bad[:10]
-        result["not_utf8_hint"] = (f"{len(bad)} note(s) are neither UTF-8 nor UTF-16, so Sextant cannot read "
-                                   "them. Search shows the letters it cannot read as a replacement symbol, and "
-                                   "writes to these notes are refused. Open each and re-save as UTF-8: "
+        # What is true (AG150, MN103 F5): search finds the plain letters; "cannot read them" was not.
+        one = len(bad) == 1
+        result["not_utf8_hint"] = (f"{len(bad)} {'note is' if one else 'notes are'} neither UTF-8 nor UTF-16. "
+                                   f"Search finds {'its' if one else 'their'} plain letters and shows each other "
+                                   f"letter as a replacement symbol. Writes to {'it' if one else 'them'} are "
+                                   f"refused. Open {'it' if one else 'each'} in Notepad, choose File, Save As, set "
+                                   "Encoding to UTF-8, and save: "
                                    + ", ".join(bad[:5]) + (" ..." if len(bad) > 5 else ""))
     try:
         locks_dir = root / "_atlas" / ".locks"

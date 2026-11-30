@@ -9,6 +9,7 @@ names extracted from session log entry titles.
 """
 
 from __future__ import annotations
+from atlas_plus._readahead import read_note_text
 
 import json
 import os
@@ -53,7 +54,7 @@ def _parse_session_history(history_file: Path) -> list[tuple[str, str]]:
     """Parse _history.md and return list of (date_str, project_name) pairs."""
     if not history_file.exists():
         return []
-    raw = history_file.read_text(encoding="utf-8", errors="replace")
+    raw = read_note_text(history_file, "utf-8-sig")
     results: list[tuple[str, str]] = []
     # Each entry starts with "## YYYY-MM-DD - Title" or, since mid-2026, "## YYYY-MM-DD HH:MM -- Title".
     # The old single-dash-only pattern matched nothing for months (0 sessions analysed nightly, found 2026-11-20).

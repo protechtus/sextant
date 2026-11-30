@@ -23,6 +23,7 @@ ATLAS_AUTONOMOUS gate:
 """
 
 from __future__ import annotations
+from atlas_plus._readahead import read_note_text
 
 import hashlib
 import os
@@ -103,7 +104,7 @@ def _inside(path: Path, real_root: str, _seen: dict) -> bool:
 
 def _read_stripped(path: Path, max_chars: int) -> str:
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        text = read_note_text(path, "utf-8-sig")
         if text.startswith("---"):
             end = text.find("---", 3)
             if end != -1:
@@ -115,7 +116,7 @@ def _read_stripped(path: Path, max_chars: int) -> str:
 
 def _parse_frontmatter_title(path: Path) -> str:
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        text = read_note_text(path, "utf-8-sig")
         if text.startswith("---"):
             end = text.find("---", 3)
             if end != -1:
@@ -335,7 +336,7 @@ def _previous_corpus_hash(root: Path) -> Optional[str]:
         return None
     newest = max(candidates, key=lambda p: p.name)
     try:
-        text = newest.read_text(encoding="utf-8", errors="replace")
+        text = read_note_text(newest, "utf-8-sig")
     except OSError:
         return None
     for line in text.splitlines()[:12]:

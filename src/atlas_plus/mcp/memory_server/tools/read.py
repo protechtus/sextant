@@ -42,8 +42,9 @@ def memory_read(path: str) -> dict:
     # One decoder for a note's bytes (guardrail G27): Notepad's "Unicode" (UTF-16 with a BOM) is decoded
     # as the index decodes it (AG137), anything else as UTF-8.
     raw = decode_note_bytes(head, "utf-8-sig")
-    if head[:2] in (b"\xff\xfe", b"\xfe\xff"):
-        raw = raw.replace("\r\n", "\n").replace("\r", "\n")
+    # One newline convention for every note the tool returns: LF. Only a note with a UTF-16 mark was folded,
+    # so UTF-16 without a mark and a CRLF UTF-8 note came back with "\r\n" (AG150, laptop round 6 item 5).
+    raw = raw.replace("\r\n", "\n").replace("\r", "\n")
 
     frontmatter: dict = {}
     body = raw

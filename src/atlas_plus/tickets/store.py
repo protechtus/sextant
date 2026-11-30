@@ -381,14 +381,19 @@ def _decode_ticket_strict(path: Path) -> str:
     a byte-order mark, UTF-8 with or without one, line ends kept), but bytes that are none of these raise
     ValueError naming the file instead of turning into replacement characters that the rewrite saved (AG146).
     Not ``routing.read_note_for_rewrite``: that one folds CRLF to LF, and a ticket's body is kept byte for byte."""
+    from atlas_plus._readahead import utf16_without_bom
+    from atlas_plus.mcp.memory_server.routing import encoding_refusal
     raw = path.read_bytes()
-    if raw[:2] in (b"\xff\xfe", b"\xfe\xff") or b"\x00" in raw[:65536]:
-        return decode_note_bytes(raw, "utf-8-sig")
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff") or utf16_without_bom(raw):
+        return decode_note_bytes(raw, "utf-8-sig")  # UTF-16 is asked FIRST (AG150)
     try:
-        return raw.decode("utf-8-sig")
+        text = raw.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
-        raise ValueError(f"{path} is not UTF-8 (byte {exc.start}): re-save the ticket as UTF-8 and retry; "
-                         "nothing was written") from None
+        __import__("logging").getLogger(__name__).info("%s: the first byte that is not UTF-8 is at offset %d", path, exc.start)
+        raise ValueError(encoding_refusal(path, utf16=False, what="ticket")) from None
+    if "\x00" in text:  # NUL bytes that are not certainly UTF-16: never rewritten as text (AG150)
+        raise ValueError(encoding_refusal(path, utf16=False, what="ticket"))
+    return text
 
 
 def _atomic_write_text(path: Path, text: str) -> None:
@@ -782,6 +787,7 @@ def update_ticket_status(
     # Version before rewrite -- house rule; a failed version copy stops the write
     # (round-B re-audit 2026-11-09, row 9: never rewrite what you could not copy).
     assert t.path is not None
+    raw = _decode_ticket_strict(t.path)  # before the version copy: a refused ticket leaves nothing behind (AG150)
     _version_or_raise(t.path)
 
     t.status = status
@@ -793,7 +799,6 @@ def update_ticket_status(
     updates = {"status": t.status, "updated": t.updated}
     if t.reopen_count > 0:
         updates["reopen_count"] = t.reopen_count
-    raw = _decode_ticket_strict(t.path)  # cp1252 bytes are refused, not saved as replacement characters (AG146)
     new_text = _rewrite_fields(raw, updates)
     if new_text is None:  # pragma: no cover - _parse_ticket already required a block
         new_text = t.to_markdown()

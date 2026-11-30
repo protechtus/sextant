@@ -49,6 +49,8 @@ Commands during chat:
 """
 
 from __future__ import annotations
+from atlas_plus._readahead import read_note_text
+from atlas_plus._envnames import spell_text
 
 import json
 import os
@@ -356,10 +358,10 @@ def _approve_fact(fact_id_prefix: str) -> None:
     else:
         error = result.get("error", str(result))
         if "autonomous" in error.lower():
-            console.print(
-                f"[red]Approval failed:[/red] ATLAS_AUTONOMOUS is off. "
-                f"Set ATLAS_AUTONOMOUS=on in the server environment and restart the MCP server."
-            )
+            console.print(spell_text(
+                "[red]Approval failed:[/red] ATLAS_AUTONOMOUS is off. "
+                "Set ATLAS_AUTONOMOUS=on in the server environment and restart the MCP server."
+            ))
         else:
             console.print(f"[red]Approval failed: {error}[/red]")
 
@@ -537,10 +539,10 @@ def _save_fact(arg: str) -> None:
         error = result.get("error", "")
         if result.get("ok") is False or error:
             if "autonomous" in error.lower():
-                console.print(
+                console.print(spell_text(
                     "[red]Save failed:[/red] ATLAS_AUTONOMOUS is off. "
                     "Set ATLAS_AUTONOMOUS=on in the server environment and restart the MCP server."
-                )
+                ))
             else:
                 console.print(f"[red]Save failed: {error or result}[/red]")
         else:
@@ -782,7 +784,7 @@ def _show_digest(task_id: str) -> None:
     else:
         console.print(f"[dim]No digest for {task_id[:16]}.[/dim]")
         if task.result:
-            console.print(f"[dim]Enable ATLAS_DIGEST_RESULTS=on to auto-generate digests.[/dim]")
+            console.print(spell_text("[dim]Enable ATLAS_DIGEST_RESULTS=on to auto-generate digests.[/dim]"))
             console.print(f"[dim]Result preview: {task.result[:200]}{'...' if len(task.result) > 200 else ''}[/dim]")
 
 
@@ -915,7 +917,7 @@ def _show_plan(limit: int = 10) -> None:
     )
 
     dispatch_color = "green" if dispatch_on else "yellow"
-    dispatch_label = "on" if dispatch_on else "off (ATLAS_TICKET_DISPATCH=on to enable)"
+    dispatch_label = "on" if dispatch_on else spell_text("off (ATLAS_TICKET_DISPATCH=on to enable)")
     console.print(f"[bold]Automation Plan[/bold]  dispatcher: [{dispatch_color}]{dispatch_label}[/{dispatch_color}]")
     console.print(f"  {len(todo)} todo  ({len(eligible)} dispatch-eligible  {len(human)} human-only)")
     console.print("")
@@ -943,7 +945,7 @@ def _show_plan(limit: int = 10) -> None:
         console.print(f"[dim]... and {len(eligible_sorted) - limit} more eligible tickets.[/dim]")
 
     if not dispatch_on:
-        console.print("[dim]Run: ATLAS_TICKET_DISPATCH=on and /dispatch-tickets to queue these now.[/dim]")
+        console.print(spell_text("[dim]Run: ATLAS_TICKET_DISPATCH=on and /dispatch-tickets to queue these now.[/dim]"))
     console.print("")
 
 
@@ -1246,7 +1248,7 @@ def _show_research_index(arg: str = "") -> None:
         if md_file.name.startswith("_"):
             continue
         try:
-            raw = md_file.read_text(encoding="utf-8", errors="replace")
+            raw = read_note_text(md_file, "utf-8-sig")
         except OSError:
             continue
         if not raw.startswith("---"):
@@ -1360,7 +1362,7 @@ def _queue_research_bulk(arg: str = "") -> None:
     from pathlib import Path
     topic_path = Path(arg)
     if topic_path.exists() and topic_path.is_file():
-        raw = topic_path.read_text(encoding="utf-8", errors="replace")
+        raw = read_note_text(topic_path, "utf-8-sig")
     else:
         raw = arg.replace("\\n", "\n")
 
@@ -2164,7 +2166,7 @@ def _show_quality(arg: str = "") -> None:
         if md_file.name.startswith("_"):
             continue
         try:
-            raw = md_file.read_text(encoding="utf-8", errors="replace")
+            raw = read_note_text(md_file, "utf-8-sig")
             if not raw.startswith("---"):
                 continue
             end = raw.find("\n---", 3)

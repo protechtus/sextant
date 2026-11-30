@@ -6,6 +6,7 @@ the command FROM THE OUTPUT, splits it as a shell would and runs it through the 
 
 from __future__ import annotations
 
+import re
 import shlex
 import sys
 
@@ -100,7 +101,8 @@ def test_note_says_how_the_sender_sees_the_read_and_that_command_shows_it(board)
     assert "--sent" in acked.output, acked.output
     seen = _run_printed(sent_cmd)
     assert seen.exit_code == 0 and "ack: alice at" in seen.output, seen.output
-    assert "--sent" in _claims("ack", "--help").output
+    # a CI runner forces styled help: the escape codes split `--sent` apart, so read the help as plain text
+    assert "--sent" in re.sub(r"\x1b\[[0-9;]*m", "", _claims("ack", "--help").output)
 
 
 def test_check_on_a_held_path_prints_a_whole_share_command_that_runs(board):

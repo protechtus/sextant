@@ -21,7 +21,7 @@ def _nobom(tmp_path: Path) -> tuple[Path, bytes]:
 
 def test_confirm_refuses_bomless_utf16_and_keeps_bytes(tmp_path):
     note, raw = _nobom(tmp_path)
-    with pytest.raises(ValueError, match="NUL bytes"):
+    with pytest.raises(ValueError, match="saved as UTF-16 without a byte-order mark"):  # the wording of AG150
         routing.confirm_fact(note)
     assert note.read_bytes() == raw
 

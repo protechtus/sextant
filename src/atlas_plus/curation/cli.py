@@ -1,6 +1,7 @@
 """P7-T3: Interactive curation review CLI — atlas-review-memory."""
 
 from __future__ import annotations
+from atlas_plus._readahead import read_note_text
 
 from pathlib import Path
 from typing import Optional
@@ -596,7 +597,7 @@ def cmd_age_stats(
         total += 1
         updated = None
         try:
-            raw = md_file.read_text(encoding="utf-8", errors="replace")
+            raw = read_note_text(md_file, "utf-8-sig")
             if raw.startswith("---"):
                 end = raw.find("\n---", 3)
                 if end != -1:
@@ -753,7 +754,7 @@ def cmd_convergence(
         if not _inside(path, real_root, seen_dirs):
             continue
         try:
-            text = path.read_text(encoding="utf-8", errors="replace")
+            text = read_note_text(path, "utf-8-sig")
         except OSError:
             continue
         if not text.startswith("---"):
@@ -911,7 +912,7 @@ def cmd_decisions(
         if path.name.startswith("_"):
             continue
         try:
-            text = path.read_text(encoding="utf-8", errors="replace")
+            text = read_note_text(path, "utf-8-sig")
         except OSError:
             continue
         if not text.startswith("---"):
@@ -1594,7 +1595,7 @@ def cmd_research_index(
         if md_file.name.startswith("_"):
             continue
         try:
-            raw = md_file.read_text(encoding="utf-8", errors="replace")
+            raw = read_note_text(md_file, "utf-8-sig")
         except OSError:
             continue
         if not raw.startswith("---"):

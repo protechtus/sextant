@@ -69,24 +69,25 @@ def main() -> None:
                     "and ATLAS_TELEGRAM_ALLOWED_USERS).",
     ).parse_args()
 
+    from atlas_plus._envnames import spell_text  # the name the user typed (SEX-043, AG153)
     if not BOT_TOKEN:
-        print(
+        print(spell_text(
             "ATLAS_TELEGRAM_BOT_TOKEN is not set.\n"
             "Get a token from @BotFather on Telegram, then:\n"
             "  export ATLAS_TELEGRAM_BOT_TOKEN=your-token-here      (PowerShell: $env:ATLAS_TELEGRAM_BOT_TOKEN='...')\n"
-            "  atlas-telegram-bot",
+            "  atlas-telegram-bot"),
             file=sys.stderr,
         )
         sys.exit(1)
 
     if not ALLOWED_USERS:
-        print(
+        print(spell_text(
             "ATLAS_TELEGRAM_ALLOWED_USERS is not set.\n"
             "The bot refuses to run without an allowlist -- this prevents it from\n"
             "responding to any Telegram user who knows the bot name.\n"
             "Get your user ID from @userinfobot, then:\n"
             "  export ATLAS_TELEGRAM_ALLOWED_USERS=your-numeric-id  (PowerShell: $env:ATLAS_TELEGRAM_ALLOWED_USERS='...')\n"
-            "  atlas-telegram-bot",
+            "  atlas-telegram-bot"),
             file=sys.stderr,
         )
         sys.exit(1)

@@ -75,7 +75,8 @@ def price_table() -> dict[str, tuple[float, float]]:
             for prefix, pair in json.loads(raw).items():
                 table[str(prefix)] = (float(pair[0]), float(pair[1]))
         except (ValueError, TypeError, IndexError, KeyError):
-            log.warning("ATLAS_MODEL_PRICES is not valid JSON price data; ignored")
+            from atlas_plus._envnames import spell_text
+            log.warning(spell_text("ATLAS_MODEL_PRICES is not valid JSON price data; ignored"))
     return table
 
 

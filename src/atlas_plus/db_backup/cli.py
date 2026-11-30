@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from typing import Optional
 
 import typer
 from atlas_plus._typer import Typer as _SextantTyper  # no Windows $VAR expansion
@@ -40,12 +41,26 @@ app = _SextantTyper(
 console = Console()
 
 
+def _term_safe(p: Path) -> str:
+    from rich.markup import escape
+    from atlas_plus._term import safe
+    return escape(safe(str(p)))
+
+
 @app.command(name="snapshot")
 def snapshot_cmd(
-    source: Path = typer.Option(_DB_PATH, "--source", "-s", help="Source state.sqlite path"),
+    source: Optional[Path] = typer.Option(None, "--source", "-s", help="Source state.sqlite path (default: the state folder's)"),
     backup_dir: Path = typer.Option(_BACKUP_DIR, "--dir", "-d", help="Backup directory"),
 ):
     """Create a WAL-safe timestamped snapshot of the state database."""
+    if source is None:
+        source = _DB_PATH
+        if not source.exists():
+            # A fresh install has no task database until the first Brain task: a normal state, not an error, and
+            # the printed backup steps say to run this (MN104 3.3). An explicit --source that is missing stays one.
+            console.print("Nothing to snapshot yet: this install has no task database "
+                          f"({_term_safe(source)} appears with the first Brain task).")
+            return
     try:
         dest = snapshot(source=source, backup_dir=backup_dir)
         size_kb = dest.stat().st_size // 1024

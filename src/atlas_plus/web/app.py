@@ -45,6 +45,7 @@ except ImportError:  # pragma: no cover - a build without the module
 
 from atlas_plus._yaml import fast_safe_load as _fast_yaml_load
 from atlas_plus._readahead import read_note_text as _read_note_text  # a UTF-16 note reads as text (AG134)
+from atlas_plus._readahead import decode_note_bytes  # the editor compares a UTF-16 note as text (AG153)
 
 
 def _js_arg(value: str) -> str:
@@ -219,7 +220,7 @@ def _same_bytes_as_disk(content: str, safe_path: str) -> bool:
     except OSError:
         return False
     _eol = lambda s: s.replace("\r\n", "\n").replace("\r", "\n")  # noqa: E731
-    return content.encode("utf-8") == current or _eol(content) == _eol(current.decode("utf-8", "replace"))
+    return content.encode("utf-8") == current or _eol(content) == _eol(decode_note_bytes(current, "utf-8"))
 
 
 _SSL_CTX = None
@@ -1937,7 +1938,7 @@ async def memory_file_write(request: Request):
                 # it; a save would silently drop that write (MN29)
                 raise HTTPException(status_code=409, detail="The note changed since you opened it (another writer). Reload it and re-apply your edit.")
             _eol = lambda s: s.replace("\r\n", "\n").replace("\r", "\n")  # noqa: E731
-            if content.encode("utf-8") == current or _eol(content) == _eol(current.decode("utf-8", "replace")):
+            if content.encode("utf-8") == current or _eol(content) == _eol(decode_note_bytes(current, "utf-8")):
                 return {"ok": True, "unchanged": True, "path": safe_path}  # line endings alone are not an edit (MN34: a mixed note was rewritten)
             # A failed version copy aborts the write: never overwrite without
             # a way back.
@@ -7804,7 +7805,8 @@ def main() -> None:
     # The app OBJECT, not an import string: `python -m atlas_plus.web.app --no-auth` imports
     # a second module instance whose _ALLOW_NO_AUTH is still False and every route 503s
     # (wave-2 2026-11-09, SEC-02). The console script and this path serve the same instance.
-    uvicorn.run(app, host=WEB_HOST, port=WEB_PORT, reload=False, access_log=False, proxy_headers=False)
+    from atlas_plus import _serve_limits  # a head deadline and a connection cap (SEX-053, AG152)
+    uvicorn.run(_serve_limits.body_deadline(app, "dashboard"), **_serve_limits.server_limits("dashboard"), host=WEB_HOST, port=WEB_PORT, reload=False, access_log=False, proxy_headers=False)
 
 
 if __name__ == "__main__":

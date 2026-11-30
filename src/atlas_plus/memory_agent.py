@@ -13,6 +13,7 @@ and creates tickets. This keeps the human in the loop for all memory changes.
 """
 
 from __future__ import annotations
+from atlas_plus._readahead import read_note_text
 
 import os
 from dataclasses import dataclass, field
@@ -56,7 +57,7 @@ def _recent_projects_from_history(days: int = 14) -> list[str]:
     from atlas_plus import project_registry
     known = {n.lower() for n in project_registry.known_folder_names(PROJECTS_ROOT)}
 
-    raw = history.read_text(encoding="utf-8", errors="replace")
+    raw = read_note_text(history, "utf-8-sig")
     # Headings are "## YYYY-MM-DD - Title" or, since mid-2026, "## YYYY-MM-DD HH:MM -- Title". The old
     # single-dash-only pattern matched no heading with a time in it, so this scan saw no recent session.
     for match in re.finditer(r"^## (\d{4}-\d{2}-\d{2})(?:[ T]\d{2}:\d{2})?\s+-{1,2}\s+(.+)$", raw, re.MULTILINE):
@@ -98,7 +99,7 @@ def scan_stale_projects(since_days: int = 14) -> list[dict]:
             continue
 
         try:
-            raw = proj_file.read_text(encoding="utf-8", errors="replace")
+            raw = read_note_text(proj_file, "utf-8-sig")
             if raw.startswith("---"):
                 end = raw.find("\n---", 3)
                 if end != -1:
@@ -133,7 +134,7 @@ def scan_decisions_to_revisit() -> list[dict]:
 
     for f in decisions_dir.glob("*.md"):
         try:
-            raw = f.read_text(encoding="utf-8", errors="replace")
+            raw = read_note_text(f, "utf-8-sig")
             if not raw.startswith("---"):
                 continue
             end = raw.find("\n---", 3)

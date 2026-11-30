@@ -201,7 +201,8 @@ def main() -> int:
         format="%(asctime)s %(name)s %(levelname)s %(message)s",
     )
     log.info("starting Ollama capture proxy on :%d -> %s", DEFAULT_PORT, DEFAULT_UPSTREAM)
-    uvicorn.run(app, host="127.0.0.1", port=DEFAULT_PORT, log_level="info")
+    from atlas_plus import _serve_limits  # a head deadline and a connection cap (SEX-053, AG152)
+    uvicorn.run(_serve_limits.body_deadline(app, "Ollama capture proxy"), **_serve_limits.server_limits("Ollama capture proxy"), host="127.0.0.1", port=DEFAULT_PORT, log_level="info")
     return 0
 
 

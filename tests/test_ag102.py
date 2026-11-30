@@ -82,9 +82,11 @@ def test_click_usage_errors_end_with_the_help_pointer(monkeypatch, capsys, argv,
 
 def test_every_typer_app_gets_the_pointer(monkeypatch, capsys):
     """The sibling Typer apps (backup, transcripts, review, tickets ...) share the class."""
-    rc = _run(monkeypatch, ["sextant-backup"], lambda: _entry("sextant-backup")(args=[], prog_name="sextant-backup"))
+    # sextant-backup with no command lists its commands since AG151 round 2 (MN104 3.6): db-backup is the sample
+    rc = _run(monkeypatch, ["sextant-db-backup"],
+              lambda: __import__("atlas_plus.db_backup.cli", fromlist=["app"]).app(args=[], prog_name="sextant-db-backup"))
     err = capsys.readouterr().err
-    assert rc == 2 and "Missing command" in err and _last(err) == "Run `sextant-backup --help` to see every command and option."
+    assert rc == 2 and "Missing command" in err and _last(err) == "Run `sextant-db-backup --help` to see every command and option."
 
 
 def test_a_delegated_command_exit_zero_stays_zero(monkeypatch, capsys, tmp_path):

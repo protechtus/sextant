@@ -1919,8 +1919,6 @@ def test_the_g19_scan_sees_the_wider_shapes():
 _G20_REVIEWED = {
     ("mcp/memory_server/routing.py", "_load_routes"):
         "the routing CONFIG file, not a note; a non-mapping is caught by the isinstance below it",
-    ("mcp/memory_server/tools/anti.py", "list_anti"):
-        "anti-memory entries: each block is checked with isinstance(entry, dict) before use",
     ("intake/frontmatter.py", "parse_frontmatter"):
         "checked with isinstance(data, dict) right after the load; non-mapping is text",
     ("import_cmd.py", "_existing_bodies"): "one scalar value (origin:), checked with isinstance(v, str)",
@@ -3026,37 +3024,8 @@ ALLOW_G26: dict[tuple[str, str, str], str] = {
 }
 
 PENDING_G26: list[tuple[str, str, str]] = [
-    ('src/atlas_plus/brain/cli.py', '_queue_research_bulk', 'topic_path'),
-    ('src/atlas_plus/brain/cli.py', '_show_quality', 'md_file'),
-    ('src/atlas_plus/brain/cli.py', '_show_research_index', 'md_file'),
-    ('src/atlas_plus/brain/context.py', '_read_head', 'path'),
     ('src/atlas_plus/brain/executors.py', '_research_digest', 'plan'),
     ('src/atlas_plus/brain/executors.py', '_research_gap', 'Path(report_path)'),
-    ('src/atlas_plus/brain/learning.py', '_notes_for', 'path'),
-    ('src/atlas_plus/brain/learning.py', '_read', 'path'),
-    ('src/atlas_plus/brain/research.py', '_apply_quality_gate', 'report_path'),
-    ('src/atlas_plus/brain/research.py', 'find_similar_research_reports', 'md_file'),
-    ('src/atlas_plus/brain/research.py', 'inject_cross_refs', 'ref_file'),
-    ('src/atlas_plus/brain/scheduler.py', '_research_quality_daily', 'md_file'),
-    ('src/atlas_plus/brain/system_prompt.py', '_read_stripped', 'path'),
-    ('src/atlas_plus/curation/cli.py', 'cmd_age_stats', 'md_file'),
-    ('src/atlas_plus/curation/cli.py', 'cmd_convergence', 'path'),
-    ('src/atlas_plus/curation/cli.py', 'cmd_decisions', 'path'),
-    ('src/atlas_plus/curation/cli.py', 'cmd_research_index', 'md_file'),
-    ('src/atlas_plus/curation/dream_mode.py', '_parse_frontmatter_title', 'path'),
-    ('src/atlas_plus/curation/dream_mode.py', '_previous_corpus_hash', 'newest'),
-    ('src/atlas_plus/curation/dream_mode.py', '_read_stripped', 'path'),
-    ('src/atlas_plus/hooks/session_start.py', '_brain_notes', 'reports[-1]'),
-    ('src/atlas_plus/hooks/session_start.py', '_house_rules', "atlas_paths.memory_root() / 'identity' / 'house-rules.md'"),
-    ('src/atlas_plus/hooks/session_start.py', '_read_file', 'path'),
-    ('src/atlas_plus/hooks/session_start.py', 'main', 'history_file'),
-    ('src/atlas_plus/memory_agent.py', '_recent_projects_from_history', 'history'),
-    ('src/atlas_plus/memory_agent.py', 'scan_decisions_to_revisit', 'f'),
-    ('src/atlas_plus/memory_agent.py', 'scan_stale_projects', 'proj_file'),
-    ('src/atlas_plus/session_patterns.py', '_parse_session_history', 'history_file'),
-    ('src/atlas_plus/telegram/commands.py', '_do_check', 'path'),
-    ('src/atlas_plus/telegram/commands.py', 'cmd_research_index', 'md_file'),
-    ('src/atlas_plus/telegram/commands.py', 'cmd_research_quality', 'md_file'),
 ]
 
 
@@ -3254,8 +3223,6 @@ ALLOW_G27: dict[tuple[str, str, str], str] = {
 PENDING_G27: list[tuple[str, str, str]] = [
     # locked in sweep 41 (other sessions hold uncommitted work in these files)
     ('src/atlas_plus/brain/executors.py', '_as_text', 'value'),
-    ('src/atlas_plus/web/app.py', '_same_bytes_as_disk', 'current'),
-    ('src/atlas_plus/web/app.py', 'memory_file_write', 'current'),
 ]
 
 _G27_HELPER = _G26_HELPER
@@ -3410,17 +3377,10 @@ def _g28_scan():
 
 # Today's remaining sites (AG142 inventory, 2026-11-29). ONLY SHRINKS: a fixed site's row is deleted.
 BASELINE_G28: dict[tuple[str, str, str], str] = {
-    ('src/atlas_plus/brain/cli.py', '_approve_fact', 'ATLAS_AUTONOMOUS'): 'locked 2026-11-29',
-    ('src/atlas_plus/brain/cli.py', '_save_fact', 'ATLAS_AUTONOMOUS'): 'locked 2026-11-29',
-    ('src/atlas_plus/brain/cli.py', '_show_digest', 'ATLAS_DIGEST_RESULTS'): 'locked 2026-11-29',
-    ('src/atlas_plus/brain/cli.py', '_show_plan', 'ATLAS_TICKET_DISPATCH'): 'locked 2026-11-29',
     ('src/atlas_plus/brain/executors.py', 'enable_gatekeeper_if_configured', 'ATLAS_BRAIN_GATEKEEPER'): 'locked 2026-11-29',
-    ('src/atlas_plus/brain/research.py', '_apply_quality_gate', 'ATLAS_RESEARCH_MIN_WORDS'): 'locked 2026-11-29',
-    ('src/atlas_plus/brain/scheduler.py', '_schedule_catchup', 'ATLAS_SCHEDULER_CATCHUP'): 'locked 2026-11-29',
     ('src/atlas_plus/brain/server.py', '_auth_middleware', 'ATLAS_BRAIN_API_KEY'): 'locked 2026-11-29',
     ('src/atlas_plus/brain/server.py', 'main', 'ATLAS_BRAIN_API_KEY'): 'locked 2026-11-29',
     ('src/atlas_plus/brain/server.py', 'main', 'ATLAS_BRAIN_HOST'): 'locked 2026-11-29',
-    ('src/atlas_plus/brain/spend.py', 'price_table', 'ATLAS_MODEL_PRICES'): 'locked 2026-11-29',
     ('src/atlas_plus/cli.py', 'cmd_serve', 'ATLAS_WEB_API_KEY'): 'open 2026-11-29: the next lane wraps it in spell_text',
     ('src/atlas_plus/curation/cli.py', 'cmd_contradictions', 'ATLAS_LOCAL_ONLY'): 'locked 2026-11-29',
     ('src/atlas_plus/curation/cli.py', 'cmd_contradictions', 'ATLAS_OLLAMA_URL'): 'locked 2026-11-29',
@@ -3442,8 +3402,6 @@ BASELINE_G28: dict[tuple[str, str, str], str] = {
     ('src/atlas_plus/summarizer/renderer.py', 'write_outputs', 'ATLAS_AUTONOMOUS'): 'open 2026-11-29: the next lane wraps it in spell_text',
     ('src/atlas_plus/summarizer/renderer.py', 'write_outputs', 'ATLAS_SESSION_AUTONOMOUS'): 'open 2026-11-29: the next lane wraps it in spell_text',
     ('src/atlas_plus/telegram/bot.py', 'main', 'ATLAS_BRAIN_URL'): 'locked 2026-11-29',
-    ('src/atlas_plus/telegram/bot.py', 'main', 'ATLAS_TELEGRAM_ALLOWED_USERS'): 'locked 2026-11-29',
-    ('src/atlas_plus/telegram/bot.py', 'main', 'ATLAS_TELEGRAM_BOT_TOKEN'): 'locked 2026-11-29',
     ('src/atlas_plus/web/app.py', '_check_auth', 'ATLAS_WEB_API_KEY'): 'locked 2026-11-29',
     ('src/atlas_plus/web/app.py', '_do_suggest', 'ATLAS_AUTONOMOUS'): 'locked 2026-11-29',
     ('src/atlas_plus/web/app.py', '_task_poll_loop', 'ATLAS_BRAIN_API_KEY'): 'locked 2026-11-29',
@@ -3548,10 +3506,6 @@ ALLOW_G29: dict[tuple[str, str], str] = {
 }
 
 PENDING_G29: dict[tuple[str, str], str] = {
-    ('src/atlas_plus/brain/research.py', '_apply_quality_gate'):
-        'rewrites the report it read with errors="replace" (locked 2026-11-29)',
-    ('src/atlas_plus/telegram/job_poller.py', '_write_result'):
-        'appends the Brain result to the ticket it read with read_note_text (locked 2026-11-29)',
 }
 
 
@@ -3706,3 +3660,133 @@ def test_g25_to_g29_self_test_a_file_that_does_not_parse_fails_with_its_name(tmp
             "29": _g29_scan}[g]
     with pytest.raises(AssertionError, match="LES-G%s: %s does not parse" % (g, rel)):
         scan()
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# LES-G30  every listening server goes through the shared limits (AG152, SEX-053, LES-105)
+#
+# The sync hub got a request-head deadline and a connection cap (AG148); the MCP server in HTTP mode, the Brain,
+# the dashboard and the two capture proxies called uvicorn with its defaults and held half a request line, or
+# 200 idle sockets, for good. Rule: every `uvicorn.run(...)` / `uvicorn.Config(...)` under src/atlas_plus passes
+# `**<...>server_limits(...)` (atlas_plus._serve_limits, or the hub's `_server_limits()` that delegates to it),
+# and every other server start (http.server, socketserver, wsgiref, asyncio start_server/create_server,
+# serve_forever) is on ALLOW_G30 with a reason. A file that does not parse fails with its name.
+#     ALLOW_G30: {(rel path, function): reason}; a row whose hit is gone fails as stale.
+# ---------------------------------------------------------------------------------------------------------------
+import ast as _g30_ast
+
+_G30_UVICORN = {"run", "Config"}
+_G30_LIMITS = {"server_limits", "_server_limits"}
+_G30_OTHER_ATTRS = {"serve_forever", "start_server", "create_server", "start_unix_server", "create_unix_server"}
+_G30_OTHER_NAMES = {"HTTPServer", "ThreadingHTTPServer", "TCPServer", "ThreadingTCPServer", "UDPServer",
+                    "make_server", "WSGIServer"}
+
+ALLOW_G30: dict[tuple[str, str], str] = {}
+
+
+def _g30_call_name(func) -> str:
+    if isinstance(func, _g30_ast.Attribute):
+        return func.attr
+    if isinstance(func, _g30_ast.Name):
+        return func.id
+    return ""
+
+
+def _g30_has_limits(call) -> bool:
+    for kw in call.keywords:
+        if kw.arg is None and isinstance(kw.value, _g30_ast.Call) and _g30_call_name(kw.value.func) in _G30_LIMITS:
+            return True
+    return False
+
+
+def _g30_hits(text: str, rel: str = "<source>") -> dict:
+    """{function: first line} of every server start in `text` that does not pass the shared limits."""
+    try:
+        tree = _g30_ast.parse(text)
+    except SyntaxError as exc:
+        raise AssertionError(f"LES-G30: {rel} does not parse (line {exc.lineno}); the scan cannot read it") from None
+    hits: dict = {}
+
+    def visit(node, fn):
+        for child in _g30_ast.iter_child_nodes(node):
+            name = fn
+            if isinstance(child, (_g30_ast.FunctionDef, _g30_ast.AsyncFunctionDef)):
+                name = child.name
+            if isinstance(child, _g30_ast.Call):
+                f = child.func
+                called = _g30_call_name(f)
+                is_uvicorn = (isinstance(f, _g30_ast.Attribute) and called in _G30_UVICORN
+                              and isinstance(f.value, _g30_ast.Name) and f.value.id == "uvicorn")
+                if is_uvicorn and not _g30_has_limits(child):
+                    hits.setdefault(fn, child.lineno)
+                elif not is_uvicorn and (
+                        (isinstance(f, _g30_ast.Attribute) and called in _G30_OTHER_ATTRS)
+                        or called in _G30_OTHER_NAMES):
+                    hits.setdefault(fn, child.lineno)
+            visit(child, name)
+
+    visit(tree, "<module>")
+    return hits
+
+
+def _g30_scan():
+    excl = _g26_excluded()
+    seen, hits, starts = set(), {}, 0
+    for p in sorted((_G26_REPO / "src" / "atlas_plus").rglob("*.py")):
+        rel = p.relative_to(_G26_REPO).as_posix()
+        if not _g26_shipped(rel, excl):
+            continue
+        seen.add(rel)
+        text = p.read_text(encoding="utf-8")
+        for fn, line in _g30_hits(text, rel).items():
+            hits[(rel, fn)] = line
+        starts += text.count("uvicorn.run(")
+    return hits, seen, starts
+
+
+def test_g30_every_server_start_passes_the_shared_limits():
+    for key, why in ALLOW_G30.items():
+        assert why.strip(), f"ALLOW_G30 {key} needs a reason"
+    hits, seen, _ = _g30_scan()
+    offenders = [f"{rel}: {fn}() starts a server at line {line} without the shared limits"
+                 for (rel, fn), line in sorted(hits.items()) if (rel, fn) not in ALLOW_G30]
+    stale = [str(k) for k in sorted(ALLOW_G30) if k[0] in seen and k not in hits]
+    assert not offenders, (
+        "LES-G30: a server start does not bound what a peer can hold. Pass "
+        "`**_serve_limits.server_limits(\"<who>\")` to uvicorn.run (atlas_plus/_serve_limits.py: a request head "
+        "deadline and a connection cap), or add a row to ALLOW_G30 with the reason:\n  " + "\n  ".join(offenders))
+    assert not stale, "LES-G30: rows whose hit is gone (delete them):\n  " + "\n  ".join(stale)
+
+
+def test_g30_self_test_flags_planted_offenders():
+    planted = (
+        "import uvicorn\n"
+        "def bare():\n"
+        "    uvicorn.run(app, host='127.0.0.1', port=1)\n"                                   # 3 offender
+        "def limited():\n"
+        "    uvicorn.run(app, **_serve_limits.server_limits('x'), host='127.0.0.1')\n"       # passes
+        "def hub():\n"
+        "    uvicorn.run(app, host=h, port=p, **_server_limits())\n"                         # passes
+        "def config():\n"
+        "    return uvicorn.Server(uvicorn.Config(app, port=0))\n"                           # 9 offender
+        "def other_spread():\n"
+        "    uvicorn.run(app, **other_options())\n"                                          # 11 offender
+        "def stdlib():\n"
+        "    HTTPServer(('127.0.0.1', 0), H).serve_forever()\n"                              # 13 offender
+        "async def aio():\n"
+        "    await asyncio.start_server(cb, '127.0.0.1', 0)\n"                               # 15 offender
+        "def not_a_server():\n"
+        "    subprocess.run(['x'], timeout=1)\n"                                             # not uvicorn
+    )
+    assert _g30_hits(planted) == {"bare": 3, "config": 9, "other_spread": 11, "stdlib": 13, "aio": 15}
+
+
+def test_g30_self_test_a_file_that_does_not_parse_fails_with_its_name():
+    with pytest.raises(AssertionError, match="LES-G30: src/atlas_plus/broken.py does not parse"):
+        _g30_hits("def broken(:\n", "src/atlas_plus/broken.py")
+
+
+def test_g30_self_test_the_scan_sees_this_tree():
+    hits, seen, starts = _g30_scan()
+    assert "src/atlas_plus/sync/api.py" in seen
+    assert starts >= 1, "the scan found no uvicorn.run in src/atlas_plus: it is not reading this tree"

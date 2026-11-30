@@ -79,7 +79,7 @@ def test_doctor_keeps_a_true_problem_line_for_a_note_nothing_can_read(mem):
     r = doctor.check_memory_corpus()
     assert r["not_utf8"] == ["reference/cp1252.md"], r
     hint = r["not_utf8_hint"]
-    assert "neither UTF-8 nor UTF-16" in hint and "re-save as UTF-8" in hint and "reference/cp1252.md" in hint
+    assert "neither UTF-8 nor UTF-16" in hint and "Encoding to UTF-8" in hint and "reference/cp1252.md" in hint  # AG150 wording
     assert "u16le" not in hint
     assert r["converted_on_write"] == ["reference/u16le.md"]
 

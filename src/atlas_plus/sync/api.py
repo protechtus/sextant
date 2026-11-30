@@ -276,14 +276,8 @@ DEFAULT_HEADER_TIMEOUT_SECONDS = 30.0
 
 
 def _header_timeout() -> float:
-    from atlas_plus import _envnames
-    _envnames.adopt_one("ATLAS_SYNC_HEADER_TIMEOUT")
-    raw = os.environ.get("ATLAS_SYNC_HEADER_TIMEOUT", "").strip()
-    try:
-        value = float(raw) if raw else DEFAULT_HEADER_TIMEOUT_SECONDS
-    except ValueError:
-        return DEFAULT_HEADER_TIMEOUT_SECONDS
-    return value if value > 0 else DEFAULT_HEADER_TIMEOUT_SECONDS
+    from atlas_plus import _serve_limits
+    return _serve_limits.header_timeout("ATLAS_SYNC_HEADER_TIMEOUT", DEFAULT_HEADER_TIMEOUT_SECONDS)
 
 
 # How many connections the hub holds at once (SEX-053, AG148). Without a cap anyone who can reach the port
@@ -292,14 +286,8 @@ DEFAULT_MAX_CONNECTIONS = 64
 
 
 def _max_connections() -> int:
-    from atlas_plus import _envnames
-    _envnames.adopt_one("ATLAS_SYNC_MAX_CONNECTIONS")
-    raw = os.environ.get("ATLAS_SYNC_MAX_CONNECTIONS", "").strip()
-    try:
-        value = int(raw) if raw else DEFAULT_MAX_CONNECTIONS
-    except ValueError:
-        return DEFAULT_MAX_CONNECTIONS
-    return value if value > 0 else DEFAULT_MAX_CONNECTIONS
+    from atlas_plus import _serve_limits
+    return _serve_limits.max_connections("ATLAS_SYNC_MAX_CONNECTIONS", DEFAULT_MAX_CONNECTIONS)
 
 
 def _server_limits() -> dict:
@@ -359,78 +347,11 @@ def _install_cap_log(cap: int, clock=None) -> "_CapLog":
 def _head_deadline_protocol(limit: float):
     """The server's HTTP protocol class with a deadline on every unfinished request head, or "auto".
 
-    Hooks only the asyncio.Protocol methods (connection_made, data_received, connection_lost) and reads
-    the attributes uvicorn's httptools and h11 protocols both keep (transport, loop, cycle). When they are
-    missing (another uvicorn), one line is logged and the server runs as before, with no head deadline.
+    The mechanism is shared by every server this project starts (`atlas_plus._serve_limits`, AG152).
     """
-    import logging as _logging
-    log = _logging.getLogger("atlas_plus.sync.api")
-    try:
-        from uvicorn.protocols.http.httptools_impl import HttpToolsProtocol as base
-    except ImportError:
-        try:
-            from uvicorn.protocols.http.h11_impl import H11Protocol as base
-        except ImportError:
-            base = None
-    if base is None or not all(hasattr(base, n) for n in ("connection_made", "data_received", "connection_lost")):
-        log.warning(_spell("sync hub: this server's HTTP protocol is not one the hub knows; running without "
-                           "the request head deadline (ATLAS_SYNC_HEADER_TIMEOUT has no effect)"))
-        return "auto"
-    off = {"warned": False}
-
-    def degrade(exc: Exception) -> None:
-        if not off["warned"]:
-            off["warned"] = True
-            log.warning(_spell("sync hub: the request head deadline is off (%s); ATLAS_SYNC_HEADER_TIMEOUT has "
-                               "no effect"), type(exc).__name__)
-
-    class _HeadDeadline(base):
-        _head_timer = None
-        _head_cycle = None
-
-        def _arm(self) -> None:
-            self._head_cycle = self.cycle
-            self._head_timer = self.loop.call_later(limit, self._head_expired)
-
-        def _disarm(self) -> None:
-            if self._head_timer is not None:
-                self._head_timer.cancel()
-                self._head_timer = None
-
-        def _head_expired(self) -> None:
-            self._head_timer = None
-            if self.transport.is_closing():
-                return
-            peer = self.transport.get_extra_info("peername") or ("unknown", 0)
-            log.warning(_spell("sync hub: a connection from %s did not finish its request head within %g s; "
-                               "closing it (ATLAS_SYNC_HEADER_TIMEOUT sets the limit)"), peer[0], limit)
-            self.transport.close()
-
-        def connection_made(self, transport) -> None:
-            super().connection_made(transport)
-            if off["warned"]:
-                return
-            try:
-                self._arm()
-            except AttributeError as exc:
-                degrade(exc)
-
-        def data_received(self, data: bytes) -> None:
-            if not off["warned"]:
-                try:
-                    if self._head_timer is None and (self.cycle is None or self.cycle.response_complete):
-                        self._arm()  # the first byte of a later request on a kept-alive connection
-                except AttributeError as exc:
-                    degrade(exc)
-            super().data_received(data)
-            if self._head_timer is not None and getattr(self, "cycle", None) is not self._head_cycle:
-                self._disarm()  # the head is complete: the server made a new request cycle
-
-        def connection_lost(self, exc) -> None:
-            self._disarm()
-            super().connection_lost(exc)
-
-    return _HeadDeadline
+    from atlas_plus import _serve_limits
+    return _serve_limits.head_deadline_protocol(limit, who="sync hub", setting="ATLAS_SYNC_HEADER_TIMEOUT",
+                                                logger="atlas_plus.sync.api")
 
 
 def _invalidate_manifest_cache() -> None:

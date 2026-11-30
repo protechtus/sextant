@@ -26,6 +26,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 from atlas_plus import paths as atlas_paths
+from atlas_plus._envnames import spell_text
+from atlas_plus._readahead import read_note_text
 from atlas_plus.autonomous import autonomous_enabled
 
 log = logging.getLogger("atlas.brain.research")
@@ -283,7 +285,7 @@ def find_similar_research_reports(
         if md_file.name.startswith("_"):
             continue
         try:
-            raw = md_file.read_text(encoding="utf-8", errors="replace")
+            raw = read_note_text(md_file, "utf-8-sig")
         except OSError:
             continue
         if not raw.startswith("---"):
@@ -360,9 +362,13 @@ def _apply_quality_gate(report_path: Path, report_body: str) -> None:
 
     min_words = int(os.environ.get("ATLAS_RESEARCH_MIN_WORDS", str(_QUALITY_GATE_MIN_WORDS)))
 
+    from atlas_plus.mcp.memory_server.routing import read_note_for_rewrite
     try:
-        raw = report_path.read_text(encoding="utf-8", errors="replace")
+        raw = read_note_for_rewrite(report_path)  # a cp1252 report lost its accents on the rewrite (AG153)
     except OSError:
+        return
+    except ValueError as exc:
+        log.warning("Research quality gate skipped: %s", exc)
         return
 
     # Parse frontmatter
@@ -384,7 +390,7 @@ def _apply_quality_gate(report_path: Path, report_body: str) -> None:
     if word_count < min_words:
         flags.append("word_count_low")
         log.warning(
-            "Research quality gate: %s word count %d < %d (ATLAS_RESEARCH_MIN_WORDS)",
+            spell_text("Research quality gate: %s word count %d < %d (ATLAS_RESEARCH_MIN_WORDS)"),
             report_path.name, word_count, min_words,
         )
     if citation_count == 0:
@@ -835,7 +841,7 @@ def inject_cross_refs(report_path: Path, memory_root: Optional[Path] = None) -> 
         if ref_file.name.startswith("_"):
             continue
         try:
-            ref_content = ref_file.read_text(encoding="utf-8", errors="replace")
+            ref_content = read_note_text(ref_file, "utf-8-sig")
         except OSError:
             continue
         rel_path = str(ref_file.relative_to(mem_root)).replace("\\", "/")
@@ -985,6 +991,11 @@ def inject_quality_score(report_path: Path) -> dict:
         raw_text = report_path.read_text(encoding="utf-8")
     except OSError as exc:
         log.debug("Quality score: cannot read %s: %s", report_path, exc)
+        return {}
+    except UnicodeDecodeError:
+        # strict on purpose: this rewrites the report. A UTF-16 report the daily backfill now reads as text
+        # was raised out of the loop and stopped the scoring of every report after it (AG153)
+        log.warning("Quality score: %s is not UTF-8; re-save it as UTF-8 to score it", report_path.name)
         return {}
 
     if not raw_text.startswith("---"):

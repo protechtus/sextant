@@ -24,7 +24,6 @@ Environment variables:
 
 from __future__ import annotations
 
-from atlas_plus._readahead import read_note_text
 import asyncio
 import logging
 import os
@@ -155,9 +154,12 @@ async def _poll_brain_task(ticket_id: str, task_id: str, timeout: int = 600) -> 
                     None,
                 )
                 if ticket_file and ticket_file.exists():
-                    old = read_note_text(ticket_file, "utf-8-sig")
-                    updated = old.rstrip() + f"\n\n## Brain result ({task_id[:16]})\n\n{result_text[:600]}\n"
-                    ticket_file.write_text(updated, encoding="utf-8")
+                    from atlas_plus.tickets.store import _atomic_write_text, _decode_ticket_strict
+                    # strict: a cp1252 ticket raises ValueError naming the file and keeps its bytes (AG153)
+                    old = _decode_ticket_strict(ticket_file)
+                    nl = "\r\n" if "\r\n" in old else "\n"   # the ticket's own line ends, kept
+                    added = f"\n\n## Brain result ({task_id[:16]})\n\n{result_text[:600]}\n"
+                    _atomic_write_text(ticket_file, old.rstrip() + added.replace("\n", nl))
         except Exception as exc:
             log.warning("write-back failed for %s: %s", ticket_id, exc)
 

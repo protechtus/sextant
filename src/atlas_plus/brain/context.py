@@ -6,6 +6,7 @@ model call.
 """
 
 from __future__ import annotations
+from atlas_plus._readahead import read_note_text
 
 import os
 from datetime import datetime, timezone
@@ -58,7 +59,7 @@ def _read_head(path: Path, max_chars: int) -> str:
     if not path.exists() or not path.is_file():
         return ""
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        text = read_note_text(path, "utf-8-sig")
     except OSError:
         return ""
     return text[:max_chars].strip()

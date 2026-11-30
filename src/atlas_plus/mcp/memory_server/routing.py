@@ -24,7 +24,7 @@ from typing import Callable, Optional
 import yaml
 
 from .config import MEMORY_ROOT
-from atlas_plus._readahead import read_note_text
+from atlas_plus._readahead import read_note_text, utf16_without_bom
 
 log = _logging.getLogger(__name__)
 from atlas_plus.autonomous import require_autonomous_writes
@@ -187,11 +187,13 @@ def _atomic_write_text(target: Path, content: str) -> None:
     raise last_err  # type: ignore[misc]
 
 
-def _read_note_strict(target: Path) -> str:
+def _read_note_strict(target: Path, raw: "bytes | None" = None) -> str:
     """A note's text for a read-modify-write: UTF-8 (strict), or UTF-16 when the file starts with a
     UTF-16 byte-order mark (Notepad's "Unicode", decoded as the index decodes it; AG137). Raises
-    FileNotFoundError / OSError like ``read_text`` and UnicodeDecodeError on bytes that are neither."""
-    raw = target.read_bytes()
+    FileNotFoundError / OSError like ``read_text`` and UnicodeDecodeError on bytes that are neither.
+    ``raw``: the file's bytes when the caller has read them already."""
+    if raw is None:
+        raw = target.read_bytes()
     if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
         return raw.decode("utf-16").replace("\r\n", "\n").replace("\r", "\n")
     # utf-8-sig: a BOM note kept its BOM through memory_remember while memory_confirm dropped it
@@ -230,20 +232,37 @@ def read_note_for_rewrite(target: Path) -> str:
     """``_read_note_strict`` for a writer, with the writers' one refusal: bytes that are neither UTF-8 nor
     UTF-16 with a byte-order mark raise ValueError naming the file. A cp1252 note read with replacement
     characters and written back lost every accented letter, and the result said only "CRLF line ends
-    became LF" (AG144: confirm and the marks read with errors="replace"; remember already refused)."""
+    became LF" (AG144: confirm and the marks read with errors="replace"; remember already refused).
+    UTF-16 without a byte-order mark is asked FIRST: such a note with one accented letter was called "not
+    UTF-8 (byte 130)" while a pure-ASCII one got the UTF-16 hint (AG150, MN103 F6)."""
+    raw = target.read_bytes()
+    if utf16_without_bom(raw):
+        raise ValueError(encoding_refusal(target, utf16=True))
     try:
-        return _read_note_strict(target)
+        return _read_note_strict(target, raw)
     except UnicodeDecodeError as exc:
-        raise ValueError(f"{target} is not UTF-8 (byte {exc.start}): re-save the note as UTF-8 and "
-                         "retry; nothing was written") from None
+        log.info("%s: the first byte that is not UTF-8 is at offset %d", target, exc.start)
+        raise ValueError(encoding_refusal(target, utf16=False)) from None
+
+
+def encoding_refusal(target: Path, utf16: bool, what: str = "note") -> str:
+    """The one refusal a writer gives for a file it cannot rewrite, in plain words: what the file is saved as
+    (as far as the bytes tell), that nothing was written, and how to save it as UTF-8 in Notepad. No byte
+    offset in the sentence (the log keeps it) (AG150, laptop round 6 item 2)."""
+    if utf16:
+        saved = f"{target} is saved as UTF-16 without a byte-order mark."
+    else:
+        saved = (f"{target} is not UTF-8 text. It may be saved in an older Windows encoding "
+                 "(Notepad calls it ANSI).")
+    return (f"{saved} Sextant does not rewrite it, so nothing was written. To fix it, open the {what} in "
+            "Notepad, choose File, Save As, set Encoding to UTF-8, save, and try again.")
 
 
 def _refuse_nul(target: Path, text: str) -> None:
     """A note that decodes as UTF-8 but holds NUL characters is UTF-16 saved without a byte-order mark:
     rewriting it as text turns each CRLF into two line ends and mixes two encodings (MN100)."""
     if "\x00" in text:
-        raise ValueError(f"{target} holds NUL bytes (UTF-16 without a byte-order mark?): re-save the note as "
-                         "UTF-8 and retry; nothing was written")
+        raise ValueError(encoding_refusal(target, utf16=bool(utf16_without_bom(text.encode("utf-8")))))
 
 
 def locked_atomic_rewrite(target: Path, fn: "Callable[[str], str]") -> None:
@@ -257,12 +276,9 @@ def locked_atomic_rewrite(target: Path, fn: "Callable[[str], str]") -> None:
     """
     with _write_lock(target):
         try:
-            current = _read_note_strict(target)
+            current = read_note_for_rewrite(target)
         except FileNotFoundError:
             current = ""
-        except UnicodeDecodeError as exc:
-            raise ValueError(f"{target} is not UTF-8 (byte {exc.start}): re-save the note as UTF-8 and "
-                             "retry; nothing was written") from None
         _refuse_nul(target, current)
         updated = fn(current)
         if updated == current and target.exists():
@@ -1056,12 +1072,18 @@ def append_fact(
     # cross-process lock -- concurrent writers previously lost each other's
     # facts silently.
     with _write_lock(target):
-        if pre_write is not None and target.exists():
+        raw = None
+        if target.exists():
+            # Read and refuse BEFORE the version copy: a refused note left a copy under versions/ and the
+            # refused result named it (AG150, laptop round 6).
+            raw = read_note_for_rewrite(target)  # names the file and the next step (AG17, AG150)
+            _refuse_nul(target, raw)
+        if pre_write is not None and raw is not None:
             # The version copy is taken HERE, under the lock: taken outside it, concurrent
             # writers copied the same pre-image and the history lost every state in between
             # (MN3, pipeline sweep 2026-11-11).
             pre_write(target)
-        if not target.exists():
+        if raw is None:
             # New file: build frontmatter with full provenance fields
             slug = target.stem
             fm = {
@@ -1089,13 +1111,6 @@ def append_fact(
             return
 
         # Existing file: update provenance fields + append under dated header
-        try:
-            raw = _read_note_strict(target)
-        except UnicodeDecodeError as exc:
-            # The old message was the codec's own line with no file name (AG17, sweep 11).
-            raise ValueError(f"{target} is not UTF-8 (byte {exc.start}): re-save the note as UTF-8 and "
-                             "retry; nothing was written") from None
-        _refuse_nul(target, raw)
         raw = _update_frontmatter_field(raw, "updated", date_str)
         raw = _update_frontmatter_field(raw, "last_confirmed", date_str)
 
@@ -1126,11 +1141,12 @@ _NO_FM_CONFIRM = ("the note has no frontmatter (no --- block at its top), and a 
                   "nothing was written. Add a block such as '---' / 'title: ...' / '---' at the top, then confirm again")
 
 
-def confirm_fact(target: Path, source: str = "agent") -> bool:
+def confirm_fact(target: Path, source: str = "agent", pre_write=None) -> bool:
     """Update last_confirmed and updated for a memory file without appending content.
 
     Called when an agent reads a fact and verifies it is still accurate.
-    Returns True if the file exists and was updated.
+    Returns True if the file exists and was updated. ``pre_write(target)`` (the version copy) runs under
+    the lock AFTER the note was read and accepted, so a refused note leaves versions/ as it was (AG150).
     """
     if not target.exists():
         return False
@@ -1140,6 +1156,8 @@ def confirm_fact(target: Path, source: str = "agent") -> bool:
         _refuse_nul(target, raw)
         if not has_frontmatter(raw):
             raise ValueError(_NO_FM_CONFIRM)
+        if pre_write is not None:
+            pre_write(target)
         raw = _update_frontmatter_field(raw, "updated", date_str)
         raw = _update_frontmatter_field(raw, "last_confirmed", date_str)
         # Who confirmed it: the tool's `source` argument (AG140). `source:` stays the writer's provenance.

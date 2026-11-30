@@ -629,7 +629,8 @@ def test_web_and_brain_module_entry_serve_the_configured_app_object(monkeypatch)
     monkeypatch.setattr(brain, "_API_KEY", "")
     monkeypatch.setattr(sys, "argv", ["sextant-brain", "--no-auth"])
     brain.main()
-    assert served[0] is web_app.app and served[1] is brain.app
+    # the served object wraps THIS module instance's app (the body deadline, AG152), never a second import
+    assert getattr(served[0], "app", None) is web_app.app and getattr(served[1], "app", None) is brain.app
     assert web_app._ALLOW_NO_AUTH is True and brain._ALLOW_NO_AUTH is True
 
 

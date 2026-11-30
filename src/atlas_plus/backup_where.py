@@ -95,11 +95,10 @@ def _state_kind(name: str) -> tuple[str, str]:
         return "time", _marker_hint()
     for entry, desc in u.NON_DERIVED_STATE:
         if base == entry:
-            extra = ""
-            if entry == "logs":
-                from atlas_plus._next_step import script
-                extra = f"; {script('backup')} leaves it out on purpose: it can hold sensitive text"
-            return "data", desc + extra
+            if entry == "logs":  # ONE rule for the activity log (MN104 3.9): a record, left out of every route
+                return "log", ("the activity log: a record of what Sextant did, not your memory; every backup "
+                               "route leaves it out because it can hold sensitive text")
+            return "data", desc
     return "data", "not known to be rebuilt: keep it"
 
 
@@ -133,11 +132,13 @@ def facts(time_cap: float = DEFAULT_TIME_CAP) -> dict:
         return row
 
     ws_setting = _setting("ATLAS_WORKSPACE_ROOT")
-    _place("notes", corpus, "data", "your notes (plain Markdown files; the count includes versions/)", True,
+    has_versions = (corpus / "versions").is_dir()
+    _place("notes", corpus, "data", "your notes (plain Markdown files" + ("; the count includes versions/)"
+                                                                          if has_versions else ")"), True,
            "notes are written whole: a temporary file, then a rename",
            _setting("ATLAS_MEMORY_ROOT") or ws_setting, CORPUS_EXCLUDES)
     _place("versions", corpus / "versions", "data", "the history copies of your notes (`sextant versions`)", True,
-           "", _setting("ATLAS_MEMORY_ROOT") or ws_setting)
+           "inside the notes folder: a copy of the notes folder holds it")
     state_row = _place("state", state, "data", "the state folder (split below)", False,
                        "some files are live databases: see the rows below", _setting("ATLAS_STATE_DIR") or ws_setting)
     entries: list[dict] = []
@@ -158,7 +159,7 @@ def facts(time_cap: float = DEFAULT_TIME_CAP) -> dict:
                             "loses": loses, "why": why, "safe_while_running": safe_copy, "how_to_copy": how})
     state_row["entries"] = entries
     state_row["exclude"] = [e["name"] + ("/" if Path(e["path"]).is_dir() else "") for e in entries
-                            if e["loses"] == "time" and e["name"] != _marker_name()]
+                            if e["loses"] in ("time", "log") and e["name"] != _marker_name()]
     upd = atlas_paths.updates_file()
     if not _inside(upd, state):
         _place("session-log", upd, "data", "the session log the Stop hook writes", True, "",
@@ -207,7 +208,7 @@ def _inside(child: Path, parent: Path) -> bool:
 def complete_sentence() -> str:
     from atlas_plus._next_step import command
     return ("A complete backup is the notes folder (with versions/) and the state folder, less the rows marked "
-            f"TIME; client configs come back with {command('setup')}.")
+            f"TIME and LOG; client configs come back with {command('setup')}.")
 
 
 def restore_check_lines() -> list[str]:
@@ -218,9 +219,17 @@ def restore_check_lines() -> list[str]:
         _spelled("ATLAS_MEMORY_ROOT") + " = the restored notes folder; " + _spelled("ATLAS_STATE_DIR")
         + " = the restored state folder (set both in the shell you check from).",
         f"Then run {command('verify')}: it writes one test fact into the restored notes and searches it back.",
+        make_live_line(),
         f"Steps for a backup or sync service, for example OneDrive: {command('backup where --for onedrive')}. "
         f"Every service is in {doc('HOWTO-backup-guide.md')}.",
     ]
+
+
+def make_live_line() -> str:
+    """The step that puts a checked restore back in use, with THIS install's folders (MN104 3.2)."""
+    from atlas_plus import backup_guide as g
+    v = g._values(str(atlas_paths.memory_root()), str(atlas_paths.state_dir()), "")
+    return g._fill(g.make_live(), v)
 
 
 def _size(n: int, complete: bool) -> str:
@@ -241,7 +250,9 @@ def render(f: dict) -> str:
             out.append("  does not exist yet: nothing to back up there (this command creates none)")
             out.append("")
             continue
-        out.append(f"  {row['files']:,} file(s), {_size(row['bytes'], row['size_complete'])}")
+        n_rows = len(row.get("entries", []))
+        out.append(f"  {row['files']:,} file(s), {_size(row['bytes'], row['size_complete'])}"
+                   + (f", in {n_rows} entr{'y' if n_rows == 1 else 'ies'} below" if row["kind"] == "state" else ""))
         if row["kind"] != "state":
             out.append(f"  losing it loses {row['loses'].upper()}: {row['what']}")
             out.append("  safe to copy while Sextant runs: " + ("yes" if row["safe_while_running"] else "no")
@@ -254,6 +265,9 @@ def render(f: dict) -> str:
             out.append(line)
             if not e["safe_while_running"] and e["loses"] == "data":
                 out.append(f"          not safe to copy while Sextant runs: {e['how_to_copy']}")
+        if row.get("entries"):
+            out.append("  DATA: only copy, a backup needs it. TIME: rebuilt by itself or by a command, leave it out. "
+                       "LOG: a record, leave it out.")
         out.append("")
     out.append("Client registrations and hook settings (outside both folders; contents not shown):")
     if f["client_configs"]:
@@ -268,7 +282,4 @@ def render(f: dict) -> str:
     out.append("")
     out.append(f["complete_backup"])
     out.extend(restore_check_lines())
-    from atlas_plus._next_step import command
-    out.append(f"Steps for a backup or sync service: {command('backup where --for <service>')} "
-               "(run it with a wrong name to see the list).")
     return "\n".join(out) + "\n"

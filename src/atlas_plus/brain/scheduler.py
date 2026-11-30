@@ -46,6 +46,7 @@ in-process (no task queued) for low latency.
 """
 
 from __future__ import annotations
+from atlas_plus._readahead import read_note_text
 
 import asyncio
 import logging
@@ -580,7 +581,7 @@ async def _research_quality_daily() -> None:
             if md_file.name.startswith("_"):
                 continue
             try:
-                raw = md_file.read_text(encoding="utf-8", errors="replace")
+                raw = read_note_text(md_file, "utf-8-sig")
             except OSError:
                 continue
             if not raw.startswith("---"):
@@ -605,7 +606,7 @@ async def _research_quality_daily() -> None:
             for md_file in reports_dir.rglob("*.md"):
                 if md_file.name.startswith("_"):
                     continue
-                raw = md_file.read_text(encoding="utf-8", errors="replace")
+                raw = read_note_text(md_file, "utf-8-sig")
                 if "quality_gate_passed: false" in raw:
                     gate_failed.append(md_file.stem)
             if gate_failed:
@@ -1033,7 +1034,8 @@ def catchup_plan(last_runs: dict[str, str | None], now: datetime) -> list[str]:
 def _schedule_catchup(scheduler, job_funcs: dict[str, object]) -> list[str]:
     """Queue one-shot catch-up runs for overdue jobs, staggered. Never raises."""
     if os.environ.get("ATLAS_SCHEDULER_CATCHUP", "").strip().lower() == "off":
-        log.info("Scheduler catch-up disabled via ATLAS_SCHEDULER_CATCHUP=off")
+        from atlas_plus._envnames import spell_text
+        log.info(spell_text("Scheduler catch-up disabled via ATLAS_SCHEDULER_CATCHUP=off"))
         return []
     try:
         from . import tasks as task_store

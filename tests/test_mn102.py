@@ -48,7 +48,7 @@ def test_doctors_category_for_each_encoding_matches_what_the_reader_does(corpus)
             assert (rel in r.get(key, [])) is (key == category), (name, key, r.get(key))
     # the sentence that says "cannot read" names only the note the reader cannot read
     assert "reference/cp1252.md" in r["not_utf8_hint"] and "u16nobom" not in r["not_utf8_hint"], r["not_utf8_hint"]
-    assert r["not_utf8_hint"].startswith("1 note(s)")
+    assert r["not_utf8_hint"].startswith("1 note is")  # the count chooses the word (AG150)
     hint = r["utf16_no_bom_hint"]
     assert hint.startswith("2 note(s)") and "Search reads them" in hint and "writes to them are refused" in hint
     assert "reference/u16nobom.md" in hint and "reference/u16nobom_be.md" in hint

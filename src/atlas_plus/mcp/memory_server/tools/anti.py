@@ -376,7 +376,7 @@ def list_anti(applies_to: str = "", project: str = "") -> list[dict]:
         blocks = [b.strip() for b in text.split("---") if b.strip()]
         for block in blocks:
             try:
-                entry = yaml.safe_load(block)
+                entry, skipped = _load_entry_block(block)
                 if not isinstance(entry, dict) or "reject_pattern" not in entry:
                     continue
                 if applies_to and entry.get("applies_to") != applies_to:
@@ -389,7 +389,36 @@ def list_anti(applies_to: str = "", project: str = "") -> list[dict]:
                     "applies_to": entry.get("applies_to", "workspace"),
                     "project": entry.get("project", ""),
                     "added": entry.get("added", ""),
+                    # ADDED key, only when a line was left out: the entry stays listed (AG150, MN103 F11)
+                    **({"skipped_lines": [f"anti/{md_file.name}: {s}" for s in skipped]} if skipped else {}),
                 })
             except Exception:
                 pass
     return results
+
+
+def _load_entry_block(block: str) -> "tuple[object, list[str]]":
+    """One ``---`` block as YAML, and the lines left out to read it. A block that does not parse whole is read
+    line by line, keeping each line that still parses with the lines before it: one hand-added markdown line
+    (``- Do not suggest X``) under the last entry made the whole entry vanish, and with it the only entry of
+    the file (AG150, MN103 F11). Returns (value, skipped lines); a block that parses whole skips none."""
+    from atlas_plus._yaml import load_mapping_or_none
+    try:
+        return load_mapping_or_none(block, fast=False), []
+    except yaml.YAMLError:
+        pass
+    kept: list[str] = []
+    skipped: list[str] = []
+    value: object = None
+    for line in block.splitlines():
+        try:
+            trial = load_mapping_or_none("\n".join(kept + [line]), fast=False)
+        except yaml.YAMLError:
+            skipped.append(f"skipped a line that is not part of an entry: {line.strip()[:80]}")
+            continue
+        if trial is None:  # the line turned the block into a list or a sentence
+            skipped.append(f"skipped a line that is not part of an entry: {line.strip()[:80]}")
+            continue
+        kept.append(line)
+        value = trial
+    return value, skipped

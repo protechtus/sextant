@@ -1602,7 +1602,8 @@ def _run_http_with_auth(token: str) -> None:
     # access_log=False: uvicorn's access line carries the query string, and a client that
     # puts the token in ?key= (refused, but logged raw) would land it in the service log
     # (claims pass 2026-11-10). The dashboard does the same; the Brain redacts.
-    uvicorn.run(app, host=host, port=MCP_PORT, log_level="info", access_log=False, proxy_headers=False)
+    from atlas_plus import _serve_limits  # a head deadline and a connection cap (SEX-053, AG152)
+    uvicorn.run(_serve_limits.body_deadline(app, "MCP server"), **_serve_limits.server_limits("MCP server"), host=host, port=MCP_PORT, log_level="info", access_log=False, proxy_headers=False)
 
 
 def _build_http_app(token: str):

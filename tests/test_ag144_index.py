@@ -124,7 +124,7 @@ def test_a_writer_still_refuses_a_note_without_a_mark_and_keeps_its_bytes(tmp_pa
     p = tmp_path / "nobom.md"
     raw = TEXT.replace("\n", "\r\n").encode("utf-16-le")
     p.write_bytes(raw)
-    with pytest.raises(ValueError, match="NUL"):
+    with pytest.raises(ValueError, match="UTF-16 without a byte-order mark"):
         routing.locked_atomic_rewrite(p, lambda t: t + "x")
     assert p.read_bytes() == raw
 

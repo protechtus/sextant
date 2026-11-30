@@ -32,7 +32,9 @@ from atlas_plus.branding import product, prog as _prog
 # the second fence.
 _RCLONE_TIMEOUT_SECS = 6 * 3600
 
-app = _SextantTyper(help=f"{product()} backup -- see what to back up (where), mirror the corpus with rclone")
+app = _SextantTyper(help=f"{product()} backup: start with `where` (what to back up, and steps for your backup "
+                         "service); verify, now and status mirror the corpus with rclone",
+                    no_args_is_help=True)  # bare `sextant backup` lists the commands, as `sextant claims` does
 console = Console()
 
 # ---------------------------------------------------------------------------
@@ -552,7 +554,7 @@ def install(
 def where(
     as_json: bool = typer.Option(False, "--json", help="The same facts as JSON"),
     service: str = typer.Option("", "--for", help="Steps for one backup or sync service (a wrong name lists them)"),
-    markdown: bool = typer.Option(False, "--markdown", hidden=True, help="Print docs/HOWTO-backup-guide.md"),
+    markdown: bool = typer.Option(False, "--markdown", help="Print the steps of every service as Markdown"),
     max_seconds: float = typer.Option(10.0, "--max-seconds", hidden=True,
                                       help="Time limit of the size count; sizes past it read 'at least'"),
 ):
@@ -563,11 +565,13 @@ def where(
         sys.stdout.write(_bg.markdown())
         return
     if service:
-        key = service.strip().lower()
-        if key not in _bg.SERVICES:
-            sys.stdout.write(f"No steps for '{service}'. Known: {', '.join(_bg.names())}.\n")
+        key = _bg.resolve(service)
+        if key is None:
+            sys.stdout.write(_bg.unknown_message(service) + "\n")
             raise typer.Exit(2)
-        sys.stdout.write(_bg.render(key, str(atlas_paths.memory_root()), str(atlas_paths.state_dir())))
+        state = atlas_paths.state_dir()
+        sys.stdout.write(_bg.render(key, str(atlas_paths.memory_root()), str(state),
+                                    has_db=(state / "state.sqlite").is_file()))
         return
     f = _bw.facts(time_cap=max_seconds)
     if as_json:

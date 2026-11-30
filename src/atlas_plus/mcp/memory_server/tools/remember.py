@@ -506,13 +506,17 @@ def memory_confirm(path: str, source: str = "agent", interactive: bool = False) 
         if before and not has_frontmatter(read_note_text(target, "utf-8-sig")):
             return {"ok": False, "path": path, "confirmed": None,
                     "error": f"{path}: " + _NO_FM_CONFIRM}
-    vcopy = None
-    try:
-        # Version copy before the frontmatter rewrite, like memory_remember.
+    _vc: dict = {"path": None}
+
+    def _version(t: Path) -> None:
+        # Version copy before the frontmatter rewrite, like memory_remember, taken by confirm_fact AFTER
+        # it accepted the note: a refused note left a copy under versions/ (AG150).
         # The target is resolved, so the corpus root must be too.
-        if target.exists():
-            vcopy = version_before_write(target, root=Path(_read.MEMORY_ROOT).resolve())
-        ok = confirm_fact(target, source=source)
+        _vc["path"] = version_before_write(t, root=Path(_read.MEMORY_ROOT).resolve())
+
+    try:
+        ok = confirm_fact(target, source=source, pre_write=_version)
+        vcopy = _vc["path"]
     except Exception as e:
         from atlas_plus import _next_step  # the sibling of memory_remember's refused write (SEX-048)
         _msg = _next_step.write_refused(e, target.parent) if _next_step.is_write_refused(e) else str(e)

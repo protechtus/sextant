@@ -343,8 +343,9 @@ your memory is the most personal data on the machine.
 
 Run `sextant backup where` to see every folder this install keeps, what is rebuilt by itself, what you lose
 if you skip a folder, and what is safe to copy while Sextant runs. `sextant backup where --for onedrive` (or
-`google-drive`, `dropbox`, `icloud`, `syncthing`, `file-history`, `time-machine`, `rclone`, `restic`, `git`)
-prints numbered steps with your own paths, the trap to avoid, and how to restore. The same steps for every
+`google-drive`, `dropbox`, `icloud`, `usb`, `syncthing`, `file-history`, `time-machine`, `rclone`, `restic`, `git`)
+prints numbered steps with your own paths, the trap to avoid, how to restore, and how to put a restore back
+in use. The same steps for every
 service are in [HOWTO-backup-guide.md](HOWTO-backup-guide.md). The command only tells: it runs no other
 program and uploads nothing.
 

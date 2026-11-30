@@ -387,7 +387,7 @@ def test_doctor_names_non_utf8_notes_and_old_locks(corpus, monkeypatch):
     lk.write_text("1:x:h", encoding="utf-8")
     os.utime(lk, (time.time() - 600, time.time() - 600))
     res = doctor.check_memory_corpus()
-    assert res["not_utf8"] == ["identity/user.md"] and "re-save as UTF-8" in res["not_utf8_hint"]
+    assert res["not_utf8"] == ["identity/user.md"] and "Encoding to UTF-8" in res["not_utf8_hint"]  # AG150 wording
     assert res["locks"]["count"] == 1 and "lock file(s)" in res["locks_hint"]
 
 

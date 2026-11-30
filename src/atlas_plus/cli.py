@@ -205,7 +205,7 @@ def _main(
 # older names now sit behind --all (SEX-043, AG133).
 _PURPOSE = {
     "": "this overview; `commands`, `setup`, `verify`, `search`, `remember` and more as subcommands",
-    "backup": "mirror the corpus with rclone (verify, now, status, install)",
+    "backup": "see what to back up and how (where), mirror with rclone (verify, now, status, install)",
     "brain": "the Brain service (a task queue for local models)",
     "brain-chat": "terminal chat against the Brain",
     "brain-worker": "the Brain's local worker",
@@ -508,7 +508,7 @@ def cmd_web(ctx: typer.Context) -> None:
 
 @app.command("backup", **_PASSTHROUGH)
 def cmd_backup(ctx: typer.Context) -> None:
-    """Mirror the corpus with rclone (same as sextant-backup): verify, now, status."""
+    """See what to back up and how (where), or mirror with rclone (verify, now, status); same as sextant-backup."""
     # `sextant backup` was "No such command" while the README names the backup program (SEX-053 item 18).
     from atlas_plus.backup import app as _backup_app
 

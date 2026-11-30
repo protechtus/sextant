@@ -1,6 +1,7 @@
 """Atlas Telegram bot command handlers."""
 
 from __future__ import annotations
+from atlas_plus._readahead import read_note_text
 
 import asyncio
 import logging
@@ -1055,7 +1056,7 @@ async def cmd_decisions(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
                 if path.name.startswith("_"):
                     continue
                 try:
-                    text = path.read_text(encoding="utf-8", errors="replace")
+                    text = read_note_text(path, "utf-8-sig")
                 except OSError:
                     continue
                 if not text.startswith("---"):
@@ -1672,7 +1673,7 @@ async def cmd_research_index(update: Update, context: ContextTypes.DEFAULT_TYPE)
         if md_file.name.startswith("_"):
             continue
         try:
-            raw = md_file.read_text(encoding="utf-8", errors="replace")
+            raw = read_note_text(md_file, "utf-8-sig")
         except OSError:
             continue
         if not raw.startswith("---"):
@@ -2279,7 +2280,7 @@ async def cmd_research_quality(update: Update, context: ContextTypes.DEFAULT_TYP
                 if md_file.name.startswith("_"):
                     continue
                 try:
-                    raw = md_file.read_text(encoding="utf-8", errors="replace")
+                    raw = read_note_text(md_file, "utf-8-sig")
                     if not raw.startswith("---"):
                         continue
                     end = raw.find("\n---", 3)

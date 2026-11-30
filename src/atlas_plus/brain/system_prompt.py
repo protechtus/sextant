@@ -8,6 +8,7 @@ Target length: < 600 tokens to leave room for conversation + tool results.
 """
 
 from __future__ import annotations
+from atlas_plus._readahead import read_note_text
 
 import os
 from datetime import datetime, timezone
@@ -38,7 +39,7 @@ Tool use guidance:
 
 def _read_stripped(path: Path, max_chars: int = 400) -> str:
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        text = read_note_text(path, "utf-8-sig")
         if text.startswith("---"):
             end = text.find("---", 3)
             if end != -1:
