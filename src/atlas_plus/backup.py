@@ -32,7 +32,7 @@ from atlas_plus.branding import product, prog as _prog
 # the second fence.
 _RCLONE_TIMEOUT_SECS = 6 * 3600
 
-app = _SextantTyper(help=f"{product()} backup -- mirror the corpus with rclone")
+app = _SextantTyper(help=f"{product()} backup -- see what to back up (where), mirror the corpus with rclone")
 console = Console()
 
 # ---------------------------------------------------------------------------
@@ -546,6 +546,35 @@ def install(
         console.print("Tip: run this command from an elevated PowerShell prompt.")
         raise typer.Exit(1)
     console.print(f"[green]Scheduled task registered.[/green] Daily at {time}.")
+
+
+@app.command()
+def where(
+    as_json: bool = typer.Option(False, "--json", help="The same facts as JSON"),
+    service: str = typer.Option("", "--for", help="Steps for one backup or sync service (a wrong name lists them)"),
+    markdown: bool = typer.Option(False, "--markdown", hidden=True, help="Print docs/HOWTO-backup-guide.md"),
+    max_seconds: float = typer.Option(10.0, "--max-seconds", hidden=True,
+                                      help="Time limit of the size count; sizes past it read 'at least'"),
+):
+    """Show every place this install keeps your things, what a backup needs, and how to check a restore."""
+    # It reads and prints: no folder, index or log line is created (SEX-072, AG151).
+    from atlas_plus import backup_where as _bw, backup_guide as _bg
+    if markdown:
+        sys.stdout.write(_bg.markdown())
+        return
+    if service:
+        key = service.strip().lower()
+        if key not in _bg.SERVICES:
+            sys.stdout.write(f"No steps for '{service}'. Known: {', '.join(_bg.names())}.\n")
+            raise typer.Exit(2)
+        sys.stdout.write(_bg.render(key, str(atlas_paths.memory_root()), str(atlas_paths.state_dir())))
+        return
+    f = _bw.facts(time_cap=max_seconds)
+    if as_json:
+        f = dict(f, restore_check=_bw.restore_check_lines())
+        sys.stdout.write(json.dumps(f, indent=2, ensure_ascii=True) + "\n")
+        return
+    sys.stdout.write(_bw.render(f))
 
 
 if __name__ == "__main__":

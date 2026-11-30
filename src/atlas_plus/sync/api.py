@@ -21,6 +21,7 @@ from atlas_plus._envnames import spell_text as _spell  # settings named in the u
 import hashlib
 import base64
 import binascii
+import logging
 import os
 from pathlib import Path
 
@@ -304,7 +305,55 @@ def _max_connections() -> int:
 def _server_limits() -> dict:
     """The uvicorn options that bound what a peer can hold: the head deadline and the connection cap."""
     # uvicorn counts the asking connection too, so N open connections are served and the next one gets 503.
-    return {"http": _head_deadline_protocol(_header_timeout()), "limit_concurrency": _max_connections() + 1}
+    cap = _max_connections()
+    _install_cap_log(cap)
+    return {"http": _head_deadline_protocol(_header_timeout()), "limit_concurrency": cap + 1}
+
+
+class _CapLog(logging.Filter):
+    """uvicorn logs "Exceeded concurrency limit." for each connection past the cap, naming no setting (MN103 F2).
+    The 503 stays the server's own. This filter turns that line into one that names the setting and its value,
+    at most once a minute; the lines in between are counted and dropped."""
+
+    TEXT = "Exceeded concurrency limit."
+    EVERY_S = 60.0
+
+    def __init__(self, cap: int, clock=None) -> None:
+        import time as _time
+
+        super().__init__()
+        self.cap, self.clock, self.last, self.quiet = cap, clock or _time.monotonic, None, 0
+
+    def filter(self, record) -> bool:
+        try:
+            if record.getMessage() != self.TEXT:
+                return True
+        except Exception:  # noqa: BLE001 - a record that cannot be formatted is not ours
+            return True
+        now = self.clock()
+        if self.last is not None and now - self.last < self.EVERY_S:
+            self.quiet += 1
+            return False
+        held = "1 connection" if self.cap == 1 else f"{self.cap} connections"
+        line = _spell(f"sync hub: a connection was turned away with HTTP 503: the hub already holds {held}. "
+                      "ATLAS_SYNC_MAX_CONNECTIONS sets the limit.")
+        if self.quiet:
+            line += f" {self.quiet} more were turned away since the last line."
+        record.msg, record.args = line, ()
+        self.last, self.quiet = now, 0
+        return True
+
+
+def _install_cap_log(cap: int, clock=None) -> "_CapLog":
+    """Put one _CapLog on the server's error logger (a second hub build in one process replaces it)."""
+    import logging as _logging
+
+    log = _logging.getLogger("uvicorn.error")
+    for old in [f for f in log.filters if type(f).__name__ == "_CapLog"]:
+        log.removeFilter(old)
+    cap_log = _CapLog(cap, clock)
+    log.addFilter(cap_log)
+    return cap_log
 
 
 def _head_deadline_protocol(limit: float):
@@ -646,7 +695,7 @@ def create_app(bind_host: str | None = None) -> FastAPI:
                 outcome["detail"] = str(exc)
             except Exception as exc:  # noqa: BLE001 - one bad change never 500s the batch (round C, F6)
                 outcome["result"] = "error"
-                outcome["detail"] = f"internal error: {type(exc).__name__}"
+                outcome["detail"] = "the hub could not apply this change; the hub's audit log names the cause"
                 store.audit("push_exception", device=device.name, path=rel, error=repr(exc)[:200])
             store.audit(
                 "push_" + outcome["result"], device=device.name, path=rel

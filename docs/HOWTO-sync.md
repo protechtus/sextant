@@ -74,7 +74,7 @@ transferred, and exits 1. Check that the hub is running and that this machine ca
 run `sextant-sync sync` again: it resumes. On a slow link a request may take long; the client gives
 up only when a single read or write waits `ATLAS_SYNC_TIMEOUT` seconds (default 120), and says so.
 If the run cannot start at all (the hub is not reachable, is busy, does not answer, or stops in the
-middle of its first answer), `sync` prints one line that begins "sync refused:", changes nothing and
+middle of its first answer), `sync` prints one line that begins "sync stopped:", changes nothing and
 exits 2.
 
 If you ran `sextant-init` on the device, its template `identity/user.md`

@@ -70,8 +70,11 @@ def _sender(explicit: Optional[str]) -> str:
 
     who = routing.name(explicit or "") or store.session_from_env()
     if not who:
+        from atlas_plus import _envnames
+
         _err("No sender name: a message has to say who it is from, so a reply can reach it.",
-             "Next: pass --sender <name>, or set ATLAS_SESSION_NAME once for this terminal.")
+             f"Next: add --sender and a name to the command, or set {_envnames.spelled('ATLAS_SESSION_NAME')} "
+             f"once for this terminal. Every option: `{_base()} --help`.")
         raise typer.Exit(2)
     return who
 

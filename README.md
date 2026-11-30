@@ -528,7 +528,7 @@ client's settings with an earlier version changes:
 | `sextant-mcp` | `atlas-memory-mcp` | the MCP memory server |
 | `sextant-web` | `atlas-web-ui` | web dashboard (`sextant web` starts it too; it needs a key first and prints how to make one and where to open the page) |
 | `sextant-brain` | `atlas-brain` | local Brain task-queue server |
-| `sextant-backup` | `atlas-backup` | backup tooling |
+| `sextant-backup` | `atlas-backup` | see what to back up and how (`sextant backup where`, `where --for <service>`); mirror with rclone |
 | `sextant-transcripts` | `atlas-transcripts` | transcript capture/search |
 | `sextant-dream` | `atlas-dream` | nightly synthesis ("dream") job |
 | `sextant-sync` | `atlas-sync` | multi-device corpus sync (one hub, your other devices check in) |

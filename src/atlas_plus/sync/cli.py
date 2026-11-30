@@ -197,6 +197,13 @@ def _plain_http_remote(url: str) -> bool:
     return not (host == "localhost" or host == "::1" or host.startswith("127."))
 
 
+def _how(exc: Exception) -> str:
+    """ "stopped" when the hub could not be used, "refused" when it said no (AG149, MN103 F4)."""
+    from atlas_plus.sync.client import SyncUnreachableError
+
+    return "stopped" if isinstance(exc, SyncUnreachableError) else "refused"
+
+
 def cmd_plan(args: argparse.Namespace) -> int:
     from atlas_plus.sync.client import SyncClient, SyncClientError
 
@@ -206,7 +213,7 @@ def cmd_plan(args: argparse.Namespace) -> int:
         with SyncClient(hub, token) as client:
             plan, _local, _remote = client.plan(root, share=_share_args(args), on_older=_on_older(args))
     except SyncClientError as exc:
-        print(f"plan refused: {exc}", file=sys.stderr)
+        print(f"plan {_how(exc)}: {exc}", file=sys.stderr)
         return 2
     if args.json:
         print(json.dumps({
@@ -255,7 +262,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
                                       progress=None if args.dry_run else _progress_printer(),
                                       on_older=_on_older(args))
     except SyncClientError as exc:
-        print(f"sync refused: {exc}", file=sys.stderr)
+        print(f"sync {_how(exc)}: {exc}", file=sys.stderr)
         return 2
     print(report.summary())
     if getattr(report, "denied", None):
@@ -412,7 +419,7 @@ def cmd_checkin(args: argparse.Namespace) -> int:
         detail = str(exc)
         if "401" in detail:
             detail = token_rejected()
-        print(f"checkin refused: {detail}", file=sys.stderr)
+        print(f"checkin {_how(exc)}: {detail}", file=sys.stderr)
         return 2
     if restored:  # it said "different corpus state" about a hub restored from a backup (AG88)
         from atlas_plus.sync.client import RESTORED_HUB_AHEAD

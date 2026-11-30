@@ -289,10 +289,10 @@ def test_a_refusal_hint_carries_the_session_passed_with_s_and_runs_as_printed(bo
 def test_the_ack_hint_carries_the_session_and_the_setting_case_stays_as_it_was(board, monkeypatch):
     _claims("note", "alpha", "hello", "-s", "beta")
     by_flag = _claims("notes", "-s", "alpha").output
-    assert "ack <id> -s alpha`" in by_flag, by_flag
+    assert "ack N-" in by_flag and " -s alpha`" in by_flag, by_flag  # AG149: the real id, not <id>
     monkeypatch.setenv("ATLAS_SESSION_NAME", "alpha")
     by_setting = _claims("notes").output
-    assert "ack <id>`" in by_setting and "-s alpha" not in by_setting, by_setting
+    assert "ack N-" in by_setting and "-s alpha" not in by_setting, by_setting
 
 
 def test_check_beside_a_share_says_the_asker_holds_nothing(board):

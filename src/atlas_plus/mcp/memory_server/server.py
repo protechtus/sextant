@@ -907,17 +907,20 @@ def claims_claim_tool(
         intent: One line: what you are doing with these files.
         paths: Absolute paths or globs (`**` spans folders); relative ones need `cwd`. A claim on a
                folder covers everything under it. Matching ignores case and slash direction.
-        lane: A lane or ticket id to hold, with or without paths.
+        lane: A lane or ticket id to hold, with or without paths. A lane is a label for a piece of
+              work, so two sessions on one job can share it.
         cwd: The folder relative paths are relative to.
         shared: Record the claim even when another session holds an overlap (you are told who).
-        lease_minutes: Minutes without a heartbeat before the claim drops (default 60, most 1440).
+        lease_minutes: The lease: minutes the claim lasts without a renewal (default 60, most 1440).
         host: Your machine's name when it is not the server's.
 
     Returns {ok: true, claim, overlaps} or, when another session holds an overlap,
     {ok: false, refused: true, holders: [...], reason, error}: ask the holder with claims_note_tool,
-    wait for the lease, or claim it shared. Renew with claims_renew_tool; release when done.
+    wait for the lease, or claim it shared. Renew with claims_renew_tool: each renewal (a heartbeat)
+    starts the lease again. Release when done.
     In a claim, `globs` are the paths as you gave them and `normalized` the form they are matched
-    on (absolute, forward slashes, case folded); `folder` is the folder as you gave it. In a holder,
+    on (absolute, forward slashes, case folded); `folder` is the folder as you gave it and `cwd` the
+    same folder in its matched form. In a holder,
     `overlap` pairs your path with theirs and `same_lane` is true when its lane is the one you asked
     for. Times: `heartbeat_age_s` seconds since the last renewal, `expires_in_s` seconds left.
     `already_yours` lists your own live claims that meet this one. When one holds exactly the same
@@ -980,7 +983,8 @@ def claims_note_tool(session: str, to: str = "", text: str = "", ack: str = "") 
         session: Your session's name.
         to: The session to tell, or "*" for every session.
         text: The note (one short paragraph).
-        ack: A note id (N-...) to acknowledge instead of sending: its sender sees that you read it.
+        ack: A note id (N-...) to acknowledge instead of sending. Its sender sees the read with
+             `sextant claims notes --sent` in a terminal.
 
     Returns {ok, note: {id, from, to, text, created, acks}}. A note id that is gone or addressed to
     another session is a failure: isError is true and `error` says why.

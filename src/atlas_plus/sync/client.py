@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Sequence
@@ -29,7 +30,36 @@ class SyncAuthError(SyncClientError):
     """The hub rejected the token mid-run: stop instead of one error per file (MN65)."""
 
 
-class SyncHubGoneError(SyncClientError):
+class SyncUnreachableError(SyncClientError):
+    """The hub could not be used: not reachable, busy, silent, or it stopped in the middle of an answer.
+    Nothing was refused, so the CLI says "sync stopped:" (AG149, MN103 F4)."""
+
+
+_log = logging.getLogger("atlas_plus.sync")
+
+
+def _cause(exc: Exception) -> str:
+    """What happened on the wire, in plain words. The library's name for it goes to the log only (AG149:
+    "(ConnectError)" and "(ReadTimeout)" in a message mean nothing to a first-time user)."""
+    _log.info("sync transport failure: %s: %s", type(exc).__name__, str(exc)[:200])
+    if isinstance(exc, httpx.ConnectTimeout):
+        return "no connection was made in time"
+    if isinstance(exc, httpx.ConnectError):
+        return "the connection was refused"
+    if isinstance(exc, httpx.WriteTimeout):
+        return "sending to it took too long"
+    if isinstance(exc, httpx.PoolTimeout):
+        return "no connection was free in time"
+    if isinstance(exc, httpx.ReadTimeout):
+        return "nothing came back in time"
+    if isinstance(exc, httpx.WriteError):
+        return "the connection closed while this device was sending"
+    if isinstance(exc, (httpx.ReadError, httpx.RemoteProtocolError)):
+        return "it closed the connection"
+    return "the connection failed"
+
+
+class SyncHubGoneError(SyncUnreachableError):
     """A hub that answered earlier in this run stopped answering (refused, reset, timed out): every
     per-file loop stops at the first one instead of paying a refused connect per file (MN92 F1)."""
 
@@ -338,9 +368,11 @@ class SyncClient:
             except (OSError, ValueError) as exc:  # ssl.SSLError is an OSError: httpx loads SSL_CERT_FILE here (MN47: a traceback for a missing or garbage file)
                 import os as _os
                 _cf = _os.environ.get("SSL_CERT_FILE") or ""  # httpx reads SSL_CERT_FILE only (AG60)
+                _log.info("SSL_CERT_FILE load failure: %s: %s", type(exc).__name__, str(exc)[:200])
                 raise SyncClientError(
-                    f"the certificate bundle {_cf!r} (SSL_CERT_FILE) cannot be read as a PEM certificate file: {type(exc).__name__}: "
-                    f"{str(exc)[:160]}. Point SSL_CERT_FILE at the hub's CA certificate, or unset it."
+                    f"the certificate bundle {_cf!r} (SSL_CERT_FILE) cannot be read as a PEM certificate file: "
+                    "the file is missing, unreadable, or holds no certificate. "
+                    "Point SSL_CERT_FILE at the hub's CA certificate, or unset it."
                 ) from exc
         try:  # a response hook runs once the headers are in, before the body is read (AG147)
             hooks = dict(self._client.event_hooks)
@@ -400,7 +432,7 @@ class SyncClient:
             # means it went away, not a TLS proxy (it printed the TLS hint once per file, MN92 F3).
             if isinstance(exc, httpx.TimeoutException):
                 return SyncHubGoneError(self._timeout_why(exc))  # a slow link is not a stopped hub (MN99 F5)
-            return SyncHubGoneError(f"{self._hub_label()} stopped answering ({type(exc).__name__})")
+            return SyncHubGoneError(f"{self._hub_label()} stopped answering: {_cause(exc)}")
         if "WRONG_VERSION_NUMBER" in _s or "record layer failure" in _s:
             return SyncClientError(
                 f"{self._hub_label()} answered plain HTTP to a TLS handshake: use http:// for this hub "
@@ -426,13 +458,17 @@ class SyncClient:
             except SyncClientError as bad:
                 return bad
         if isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout)):
-            return SyncClientError(
-                f"no hub answering at {self._hub_label()} -- is `sextant-sync serve` running there, "
+            return SyncUnreachableError(
+                f"no hub answering at {self._hub_label()}: {_cause(exc)}. Is `{_sync_cmd()} serve` running there, "
                 + _spell("and is ATLAS_SYNC_HUB / --hub the right address?")
             )
         if isinstance(exc, httpx.TimeoutException):
-            return SyncClientError(f"{verb} {path}: {self._timeout_why(exc)}. "
-                                   + _spell(f"Next: run `{_sync_cmd()} sync` again; if it stops again, raise ATLAS_SYNC_TIMEOUT"))
+            if getattr(self, "_headers_in", False) and isinstance(exc, httpx.ReadTimeout):
+                # a longer wait cannot help a hub that stopped sending (MN103 F4)
+                nxt = f"Next: run `{_sync_cmd()} sync` again once the hub is running."
+            else:
+                nxt = f"Next: run `{_sync_cmd()} sync` again; if it stops again, raise ATLAS_SYNC_TIMEOUT"
+            return SyncUnreachableError(f"{verb} {path}: {self._timeout_why(exc)}. " + _spell(nxt))
         return SyncClientError(f"{verb} {path}: {exc}")
 
     def _timeout_why(self, exc: Exception) -> str:
@@ -442,16 +478,16 @@ class SyncClient:
             # The status line and headers came, then the body stopped (AG145 F3): the hub DID answer.
             _for = f"for {self._timeout:g} s " if self._timeout else ""
             return (f"{self._hub_label()} stopped sending in the middle of its answer: nothing more came {_for}"
-                    f"({type(exc).__name__}), and nothing from it was written; "
+                    "and nothing from it was written; "
                     + _spell("ATLAS_SYNC_TIMEOUT sets the limit in seconds"))
-        return (f"{self._hub_label()} did not answer {_lim}({type(exc).__name__}): a slow link or a busy hub; "
+        return (f"{self._hub_label()} did not answer {_lim}".rstrip() + ": a slow link or a busy hub; "
                 + _spell("ATLAS_SYNC_TIMEOUT sets the limit in seconds"))
 
     def _busy(self, verb: str, path: str, response: httpx.Response) -> None:
         """A 503 is the hub's server refusing one more connection (the cap, AG148), or a proxy in front of it:
         say so and name the next step, in place of "HTTP 503: Service Unavailable"."""
         if response.status_code == 503:
-            raise SyncClientError(
+            raise SyncUnreachableError(
                 f"{verb} {path}: {self._hub_label()} is busy (HTTP 503). It already holds as many connections "
                 "as its limit allows. Nothing was changed. "
                 + _spell(f"Next: run `{_sync_cmd()} sync` again in a minute. If it keeps happening, "

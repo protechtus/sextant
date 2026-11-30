@@ -63,6 +63,28 @@ def _as(explicit: Optional[str]) -> str:
     return f" -s {name}" if bare else ' -s "' + name.replace('"', "") + '"'
 
 
+def _word(text: object) -> str:
+    """One word of a printed command as a shell reads it: bare when it is plain, else in double
+    quotes (MN103 F7 to F10: a printed command runs when pasted in bash and in PowerShell)."""
+    text = str(text)
+    if text and all(ch.isalnum() or ch in "-_./@:" for ch in text):
+        return text
+    return '"' + "".join(ch for ch in text if ch not in '"$`') + '"'
+
+
+def _ask_next(holder: str, paths: List[str], lane: str, session: Optional[str]) -> str:
+    """The next step after a refusal or a held check: two whole commands, no placeholder."""
+    about = paths[0] if paths else (f"lane {lane}" if lane else "this")
+    plain = all(ch.isalnum() or ch in "-_./@: " for ch in about)
+    question = f"Can I take {about}?" if plain else "Can I take this?"
+    what = " ".join(_word(p) for p in paths)
+    if lane:
+        what = (what + " " if what else "") + f"--lane {_word(lane)}"
+    return (f"Next: ask the holder with `{_base()} note {_word(holder)} \"{question}\"{_as(session)}`. "
+            f"Put your own question in the quotes. "
+            f"Or wait for the lease, or share it with `{_base()} claim {what} --shared{_as(session)}`.")
+
+
 def _err(*lines: str) -> None:
     for line in lines:
         print(line, file=sys.stderr)
@@ -103,7 +125,7 @@ def _line(c: dict, who: str = "") -> str:
     yours = " (yours)" if who and c["session"] == who else ""
     return (f"{c['id']}  {c['session']} @ {c['host']}{shared}{yours}\n"
             f"    holds    {what}\n"
-            f"    intent   {c['intent'] or '-'}\n"
+            f"    intent   {c['intent'] or 'no intent given'}\n"
             f"    folder   {c.get('folder') or c['cwd']}\n"
             f"    renewed  {_timing(c)}")
 
@@ -142,8 +164,12 @@ def cmd_claim(
         if not json_output:
             again = res.get("renewed_existing") or ""
             if again:
+                kept = res["claim"]["intent"]
+                stays = f'Its intent stays "{kept}".' if kept else "It still has no intent."
+                if intent.strip() and intent.strip() != kept:
+                    stays += " The new intent was not saved. To change it, release this claim and claim again."
                 typer.echo(f"already yours: this session holds exactly this as {again}. "
-                           "It was renewed; no second claim was added.\n" + _line(res["claim"]))
+                           f"It was renewed; no second claim was added. {stays}\n" + _line(res["claim"]))
             else:
                 typer.echo("claimed\n" + _line(res["claim"]))
                 mine = [c for c in res.get("already_yours", []) if c != res["claim"]["id"]]
@@ -158,9 +184,7 @@ def cmd_claim(
         _err("Refused: another session holds this.")
         for h in res["holders"]:
             _err("  " + store._holder_line(h))
-        first = res["holders"][0]["session"]
-        _err(f"Next: ask the holder with `{_base()} note \"{first}\" \"<your question>\"{_as(session)}`, wait for the lease, "
-             f"or run the claim again with --shared.")
+        _err(_ask_next(res["holders"][0]["session"], [g for g in (globs or []) if str(g).strip()], lane.strip(), session))
         raise typer.Exit(HELD)
     _err(res.get("error", "the claim failed."), f"Next: `{_base()} claim --help` shows what a claim takes.")
     raise typer.Exit(2)
@@ -275,8 +299,7 @@ def cmd_check(
         _err("  also, shared: " + store._holder_line(h))
     for c in res["mine"]:
         _err(f"  yours: claim {c['id']}{' (shared)' if c['shared'] else ''}")
-    _err(f"Next: ask the holder with `{_base()} note \"{res['exclusive'][0]['session']}\" \"<your question>\"{_as(session)}`, "
-         f"wait for the lease, or claim it with --shared.")
+    _err(_ask_next(res["exclusive"][0]["session"], [path], "", session))
     raise typer.Exit(HELD)
 
 
@@ -294,7 +317,9 @@ def cmd_note(
     if json_output:
         typer.echo(_json.dumps(res, indent=2))
     elif res.get("ok"):
-        typer.echo(f"left {res['note']['id']} for {res['note']['to']}")
+        to = res["note"]["to"]
+        reader = "who reads it" if to == "*" else f"when {to} reads it"
+        typer.echo(f"left {res['note']['id']} for {to}. See {reader} with `{_base()} notes --sent{_as(session)}`.")
     if not res.get("ok"):
         _err(res.get("error", "the note was not left."), f"Next: `{_base()} note --help` shows what a note takes.")
         raise typer.Exit(2)
@@ -320,8 +345,12 @@ def cmd_notes(
         return
     for n in notes:
         typer.echo(_note_line(n))
-    if not sent:
-        typer.echo(f"\nAcknowledge one with `{_base()} ack <id>{_as(session)}`.")
+    waiting = [] if sent else [n for n in notes if not any(a["by"] == who for a in n["acks"])]
+    if len(waiting) == 1:
+        typer.echo(f"\nAcknowledge it with `{_base()} ack {waiting[0]['id']}{_as(session)}`.")
+    elif waiting:
+        typer.echo(f"\nAcknowledge each one by its id, which starts its line. "
+                   f"The first: `{_base()} ack {waiting[0]['id']}{_as(session)}`.")
 
 
 @app.command("ack")
@@ -330,14 +359,14 @@ def cmd_ack(
     session: Optional[str] = typer.Option(None, "--session", "-s", help=_SESSION_HELP),
     json_output: bool = typer.Option(False, "--json"),
 ):
-    """Acknowledge a note: its sender sees that this session read it."""
+    """Acknowledge a note. Its sender sees the read with `notes --sent`."""
     from atlas_plus.coord import store
 
     res = store.ack(_session(session), note_id)
     if json_output:
         typer.echo(_json.dumps(res, indent=2))
     elif res.get("ok"):
-        typer.echo(f"acknowledged {note_id}")
+        typer.echo(f"acknowledged {note_id}. Its sender sees this read with `{_base()} notes --sent`.")
     if not res.get("ok"):
         _err(res.get("error", "not acknowledged."), f"Next: `{_base()} notes{_as(session)}` lists the notes waiting for this session.")
         raise typer.Exit(1)

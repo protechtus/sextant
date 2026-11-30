@@ -45,9 +45,9 @@ def test_sync_against_a_hub_that_is_not_there_exits_2_and_the_doc_says_2(tmp_pat
     with pytest.raises(SystemExit) as code:
         cli.main()
     err = capsys.readouterr().err
-    assert code.value.code == 2 and err.startswith("sync refused:"), (code.value.code, err)
+    assert code.value.code == 2 and err.startswith("sync stopped:"), (code.value.code, err)  # AG149: nothing was refused
     assert note.read_bytes() == b"# a\n\nlocal fact\n"
     doc = _howto()
-    assert 'begins "sync refused:", changes nothing and exits 2' in doc
+    assert 'begins "sync stopped:", changes nothing and exits 2' in doc
     assert "exits 1 when a transfer failed, and 2 when it could not start" in doc
     assert "exits 1 only when a transfer failed" not in doc

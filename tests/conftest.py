@@ -33,6 +33,11 @@ _SUITE_ISOLATION_ROOT = _Path(_tempfile.mkdtemp(prefix="sextant-tests-"))
 # spelling would refill what this loop just cleared, in this process and in every child a test starts.
 for _var in [_k for _k in _os.environ if _k.upper().startswith(("ATLAS_", "SEXTANT_"))]:
     del _os.environ[_var]
+# The id an agent harness gives every shell it starts. The claims board and the Telegram commands accept it
+# as the session's name, so a suite run from such a shell never took the branch a person's own terminal
+# takes ("no name given"), and public CI was the first to run it (LES-107, sweep 44). A test that wants the
+# id sets it through monkeypatch.
+_os.environ.pop("CLAUDE_CODE_SESSION_ID", None)
 for _var, _sub in (("ATLAS_WORKSPACE_ROOT", ""), ("ATLAS_MEMORY_ROOT", ".memory"),
                    ("ATLAS_STATE_DIR", ".atlas"), ("ATLAS_PROJECTS_ROOT", "projects")):
     _os.environ[_var] = str(_SUITE_ISOLATION_ROOT / _sub) if _sub else str(_SUITE_ISOLATION_ROOT)
