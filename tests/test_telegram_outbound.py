@@ -229,6 +229,10 @@ def test_cli_ask_blocks_until_the_reply_and_prints_the_answer_alone(tg):
     while not tg.messages and time.time() < end:
         time.sleep(0.05)
     assert tg.messages, proc.stderr.read() if proc.poll() is not None else "the question never reached Telegram"
+    # the child stores the message id after its send call returns: a reply before that matches no question
+    while not routing.lookup_sent(CHAT, tg.last["message_id"]) and time.time() < end:
+        time.sleep(0.05)
+    assert routing.lookup_sent(CHAT, tg.last["message_id"]), "the asker never stored the message id of its question"
     assert proc.poll() is None                                    # it is waiting
     phone = Phone()
     asyncio.run(two_way.on_text(phone.message("no, not before the suite", reply_to=tg.last["message_id"]), None, None))

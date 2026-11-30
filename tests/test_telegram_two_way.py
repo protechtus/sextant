@@ -122,11 +122,17 @@ def _ask_in_thread(**kw):
     return t, box
 
 
-def _wait_for_message(tg, n=1, timeout=10.0):
+def _wait_for_message(tg, n=1, timeout=30.0):
+    """Wait until n questions reached Telegram AND the asker stored each message id. The asker stores the id
+    after its send call returns: a reply that arrives before that matches no question (a test that replied at
+    once failed on the two Windows CI jobs)."""
     end = time.time() + timeout
-    while len(tg.messages) < n and time.time() < end:
+    while time.time() < end:
+        if len(tg.messages) >= n and all(routing.lookup_sent(CHAT, m["message_id"]) for m in tg.messages[:n]):
+            return
         time.sleep(0.02)
     assert len(tg.messages) >= n, "the question never reached Telegram"
+    raise AssertionError("the asker never stored the message id of its question")
 
 
 def test_a_question_answered_by_reply_comes_back_word_for_word_with_who_when_and_which(tg):
@@ -137,7 +143,7 @@ def test_a_question_answered_by_reply_comes_back_word_for_word_with_who_when_and
     phone = Phone()
 
     run(two_way.on_text(phone.message("Yes, cut it  tonight", reply_to=q_msg["message_id"]), None, Fallback()))
-    t.join(10)
+    t.join(30)
 
     res = box["res"]
     assert res["answered"] is True and res["status"] == "answered"
@@ -158,7 +164,7 @@ def test_a_question_answered_by_button_returns_that_choice(tg):
     phone = Phone()
 
     run(two_way.on_button(phone.tap(buttons[1][0]["callback_data"]), None))
-    t.join(10)
+    t.join(30)
 
     assert box["res"]["answer"] == "wait" and box["res"]["via"] == "button"
     assert phone.button_toasts == ["Recorded"] and "You chose: wait" in phone.last
@@ -192,10 +198,10 @@ def test_two_questions_answered_out_of_order_each_reach_their_own_asker(tg):
     phone = Phone()
 
     run(two_way.on_text(phone.message("8791", reply_to=second["message_id"]), None, None))
-    t2.join(10)
+    t2.join(30)
     assert box2["res"]["answer"] == "8791" and "res" not in box1      # the first asker is still waiting
     run(two_way.on_text(phone.message("main", reply_to=first["message_id"]), None, None))
-    t1.join(10)
+    t1.join(30)
     assert box1["res"]["answer"] == "main" and box1["res"]["question"] == "First: which branch?"
 
 
