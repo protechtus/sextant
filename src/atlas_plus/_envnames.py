@@ -94,6 +94,20 @@ def spelled(old_name: str, environ: Mapping[str, str] | None = None) -> str:
     return new_name if uses_new_spelling(env) else old_name
 
 
+def spelled_for_new_user(old_name: str, environ: Mapping[str, str] | None = None) -> str:
+    """`spelled`, for steps a person follows by hand (the backup helper; laptop round 7, F2): an environment
+    that sets NO setting in the old spelling is told `SEXTANT_<NAME>`, the name the docs use. Whoever typed an
+    `ATLAS_*` setting keeps reading that spelling. Both spellings are read either way."""
+    env = os.environ if environ is None else environ
+    shown = spelled(old_name, env)
+    new_name = NEW_PREFIX + old_name[len(OLD_PREFIX):]
+    if shown != old_name or twin_of(new_name) != old_name:
+        return shown
+    if any(k.startswith(OLD_PREFIX) and twin_of(NEW_PREFIX + k[len(OLD_PREFIX):]) == k for k in env):
+        return old_name
+    return new_name
+
+
 def spell_text(text: str, environ: Mapping[str, str] | None = None) -> str:
     """A message with every `ATLAS_<NAME>` it names in the user's spelling (`spelled`). For the product's OWN prose
     (hints, next steps), never for a value the user gave: a path may contain those letters."""

@@ -27,7 +27,7 @@ def _installed_version() -> str:
                 continue
     except Exception:  # noqa: BLE001
         pass
-    return "0.1.1"
+    return "0.1.2"
 
 
 def __getattr__(name: str):

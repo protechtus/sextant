@@ -238,8 +238,13 @@ def unknown_message(name: str) -> str:
 
 def _values(notes: str, state: str, dest: str, stable: bool = False) -> dict:
     """The words a step names. `stable` (the doc): the public names, the same on every machine."""
-    from atlas_plus._envnames import spelled
+    from functools import partial
+
+    from atlas_plus._envnames import spelled_for_new_user as spelled
     from atlas_plus._next_step import command, doc, script
+    # Steps are followed later and from other folders (a restore is checked in a NEW one): every command is
+    # printed in a form that works from any folder (laptop round 7, F1).
+    command, script = partial(command, anywhere=True), partial(script, anywhere=True)
     if stable:
         def command(sub: str) -> str:  # noqa: F811
             return f"`sextant {sub}`"
@@ -251,7 +256,7 @@ def _values(notes: str, state: str, dest: str, stable: bool = False) -> dict:
             return name
 
         def spelled(name: str) -> str:  # noqa: F811
-            return name
+            return "SEXTANT_" + name[len("ATLAS_"):]  # the doc's spelling; ATLAS_<NAME> is read as well
     return {
         "notes": notes, "state": state, "dest": dest,
         "state_logs": state + (chr(92) if chr(92) in state else "/") + "logs",
@@ -352,6 +357,9 @@ def markdown() -> str:
         "",
         "Sextant tells, it does not do: it never runs, installs or configures another program, asks for a "
         "password or uploads anything. Each service ends with what was tried for real and what is UNVERIFIED.",
+        "",
+        "Settings are written `SEXTANT_<NAME>` here. The older spelling `ATLAS_<NAME>` is read as well, and the "
+        "command prints whichever one your shell already uses.",
         "",
         "## Services",
         "",

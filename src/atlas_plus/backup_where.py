@@ -15,6 +15,7 @@ from pathlib import Path
 
 from atlas_plus import paths as atlas_paths
 from atlas_plus._envnames import spelled as _spelled
+from atlas_plus._envnames import spelled_for_new_user as _told
 from atlas_plus._term import safe as _safe
 
 #: Seconds the size walk may take over all places together; past that the sizes say "at least".
@@ -29,7 +30,7 @@ def _rebuilt_hint(base: str) -> str:
     from atlas_plus._next_step import script
     return {
         "search.sqlite": "the search index: the next search rebuilds it",
-        "embeddings": f"the embedding index: {script('embed-index')} rebuilds it",
+        "embeddings": f"the embedding index: {script('embed-index', anywhere=True)} rebuilds it",
         "temporal_graph": "the time graph: rebuilt from the notes",
         "temporal": "the time graph: rebuilt from the notes",
     }.get(base, "rebuilt from the notes")
@@ -37,7 +38,7 @@ def _rebuilt_hint(base: str) -> str:
 
 def _marker_hint() -> str:
     from atlas_plus._next_step import command
-    return f"marks the folder as Sextant state: {command('init')} writes it back"
+    return f"marks the folder as Sextant state: {command('init', anywhere=True)} writes it back"
 
 
 def _measure(path: Path, deadline: float) -> tuple[int, int, bool, bool]:
@@ -106,7 +107,8 @@ def _copy_note(name: str, holds_sqlite: bool) -> tuple[bool, str]:
     """(safe to copy while Sextant runs, how to copy it safely)."""
     if name.startswith("state.sqlite"):
         from atlas_plus._next_step import script
-        return False, f"copy the snapshot {script('db-backup snapshot')} writes into backups/, not the live file"
+        return False, (f"copy the snapshot {script('db-backup snapshot', anywhere=True)} writes into backups/, "
+                       "not the live file")
     if name == "backups":
         return True, "closed snapshot files"
     if holds_sqlite or name.endswith((".sqlite", ".sqlite-wal", ".sqlite-shm")):
@@ -137,7 +139,9 @@ def facts(time_cap: float = DEFAULT_TIME_CAP) -> dict:
                                                                           if has_versions else ")"), True,
            "notes are written whole: a temporary file, then a rename",
            _setting("ATLAS_MEMORY_ROOT") or ws_setting, CORPUS_EXCLUDES)
-    _place("versions", corpus / "versions", "data", "the history copies of your notes (`sextant versions`)", True,
+    from atlas_plus._next_step import command as _command
+    _place("versions", corpus / "versions", "data",
+           f"the history copies of your notes ({_command('versions', anywhere=True)})", True,
            "inside the notes folder: a copy of the notes folder holds it")
     state_row = _place("state", state, "data", "the state folder (split below)", False,
                        "some files are live databases: see the rows below", _setting("ATLAS_STATE_DIR") or ws_setting)
@@ -208,7 +212,7 @@ def _inside(child: Path, parent: Path) -> bool:
 def complete_sentence() -> str:
     from atlas_plus._next_step import command
     return ("A complete backup is the notes folder (with versions/) and the state folder, less the rows marked "
-            f"TIME and LOG; client configs come back with {command('setup')}.")
+            f"TIME and LOG; client configs come back with {command('setup', anywhere=True)}.")
 
 
 def restore_check_lines() -> list[str]:
@@ -216,11 +220,13 @@ def restore_check_lines() -> list[str]:
     from atlas_plus._next_step import command, doc
     return [
         "To check a restore: copy the backup into a NEW folder, never over the live one.",
-        _spelled("ATLAS_MEMORY_ROOT") + " = the restored notes folder; " + _spelled("ATLAS_STATE_DIR")
+        _told("ATLAS_MEMORY_ROOT") + " = the restored notes folder; " + _told("ATLAS_STATE_DIR")
         + " = the restored state folder (set both in the shell you check from).",
-        f"Then run {command('verify')}: it writes one test fact into the restored notes and searches it back.",
+        f"Then run {command('verify', anywhere=True)}: it writes one test fact into the restored notes and "
+        "searches it back.",
         make_live_line(),
-        f"Steps for a backup or sync service, for example OneDrive: {command('backup where --for onedrive')}. "
+        "Steps for a backup or sync service, for example OneDrive: "
+        f"{command('backup where --for onedrive', anywhere=True)}. "
         f"Every service is in {doc('HOWTO-backup-guide.md')}.",
     ]
 

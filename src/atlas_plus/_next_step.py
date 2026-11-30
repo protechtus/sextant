@@ -14,6 +14,17 @@ def how_to_run(name: str) -> str:
     and was told to type `sextant init` got "not recognized" (operator's by-hand install,
     2026-11-21). So: the bare name when the shell would find this install's script, else the
     script's path, relative to the current folder when it is inside it."""
+    return _how_to_run(name, anywhere=False)
+
+
+def run_from_anywhere(name: str) -> str:
+    """`how_to_run` for text the user follows LATER and from another folder (the backup steps, a restore
+    check in a new folder): the bare name when the shell finds this install's script, else the script's
+    FULL path, never one relative to where the user stood (laptop round 7, F1)."""
+    return _how_to_run(name, anywhere=True)
+
+
+def _how_to_run(name: str, anywhere: bool) -> str:
     import shutil
     from pathlib import Path
 
@@ -23,10 +34,12 @@ def how_to_run(name: str) -> str:
         if not script.exists() or (found and Path(found).resolve() == script.resolve()):
             return name
         try:
+            if anywhere:
+                raise ValueError("a full path is wanted")
             rel = script.resolve().relative_to(Path.cwd().resolve())
             shown = f".{os.sep}{rel}"
         except ValueError:
-            shown = str(script)
+            shown = str(script if script.is_absolute() else script.absolute())
     except OSError:
         return name
     if " " in shown:
@@ -51,19 +64,20 @@ def umbrella() -> str:
         return "atlas-plus"
 
 
-def command(sub: str = "") -> str:
-    """`sextant <sub>` as this install must type it, backticked."""
+def command(sub: str = "", anywhere: bool = False) -> str:
+    """`sextant <sub>` as this install must type it, backticked. `anywhere`: a form that works from any folder."""
     u = umbrella()
-    return f"`{how_to_run(u)}{' ' + sub if sub else ''}`"
+    return f"`{(run_from_anywhere if anywhere else how_to_run)(u)}{' ' + sub if sub else ''}`"
 
 
-def script(name: str) -> str:
+def script(name: str, anywhere: bool = False) -> str:
     """A standalone console script (`sextant-<name>`, or `atlas-<name>` in an atlas-* install) as this
     install must type it, backticked. `sextant fts-rebuild` is not a subcommand: hints named it, or the
     atlas-* alias a public install never shows (SEX-052 item 4). Every public command has a sextant-*
     name since SEX-043 (AG130): the name and the hint ship in one build, so no look at the Scripts folder."""
     prefix = "sextant" if umbrella() == "sextant" else "atlas"
-    return f"`{how_to_run(prefix + '-' + name)}`"
+    prog, _, rest = name.partition(" ")  # "backup now": the program is `sextant-backup`, the rest its arguments
+    return f"`{(run_from_anywhere if anywhere else how_to_run)(prefix + '-' + prog)}{' ' + rest if rest else ''}`"
 
 
 def review(sub: str = "") -> str:

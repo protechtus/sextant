@@ -68,10 +68,6 @@ machines; if that has never bothered you, the built-in is the right call.
 
 **Quick facts:**
 
-*This page describes the `main` branch. The 0.1.1 release that `pip install sextant-ai` installs today is a little behind it: the
-claims board and its five tools and the Telegram question tool come with the next release, and so do 20 of the `sextant-*` command names in
-the table further down (0.1.1 has every one of those commands except the claims board under its `atlas-*` name).*
-
 - 36 MCP tools -- memory read/write, hybrid search (keyword full-text search out of the box; fused with local semantic embeddings once a local embedding model is running and the index is built), temporal knowledge graph, tickets, project state, a claims board for sessions working side by side
 - Local Brain -- a background task agent running on Ollama (a free local-model runtime; any OpenAI-compatible server works too) with a durable task queue, worker leases, and retries
 - Telegram bot for full mobile control; scheduled nightly memory-hygiene jobs
@@ -89,8 +85,8 @@ the table further down (0.1.1 has every one of those commands except the claims 
     and [`deploy/stop_hook.json`](https://github.com/protechtus/sextant/blob/main/deploy/stop_hook.json).
   - Other clients have no session hooks: `sextant-session-start` prints the same priming text to paste into
     their instructions file, and the MCP server tells every client's agent to search memory first.
-- Settings are environment variables named `ATLAS_<NAME>`, and every released version reads that spelling. On
-  `main`, and from the next release on, each one can also be spelled `SEXTANT_<NAME>`; setup, doctor and the
+- Settings are environment variables named `ATLAS_<NAME>`, and every version reads that spelling. From 0.1.2
+  on, each one can also be spelled `SEXTANT_<NAME>`; setup, doctor and the
   other commands then name settings the way you spelled them
   ([the rule](https://github.com/protechtus/sextant/blob/main/docs/CONFIGURATION.md)).
 - Thousands of automated tests, run in CI on Linux, macOS, and Windows on every push
@@ -515,8 +511,8 @@ defaults. Same engine throughout. The practical rule: anything that says
 atlas-SOMETHING is this same program wearing its engine name -- never a second
 thing to install or debug.
 
-Every command has a `sextant-*` name (on `main`; the 0.1.1 release has 18 of them, see the note under
-Quick facts). The `atlas-*` names are the older names of the
+Every command has a `sextant-*` name (from 0.1.2 on; 0.1.1 and older have 18 of them). The `atlas-*` names
+are the older names of the
 same commands and keep working, so nothing you typed, scheduled or pasted into a
 client's settings with an earlier version changes:
 
